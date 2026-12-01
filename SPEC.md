@@ -115,7 +115,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 
 ### 4.7 Image rendering
 
-- **FR-G1**: Auto-detect renderer: `FUTON_RENDERER` env override (`kitty`/`sixel`) > Kitty (`TERM=xterm-kitty`, `KITTY_WINDOW_ID`, Ghostty via `TERM=xterm-ghostty` or `TERM_PROGRAM=ghostty`, WezTerm via `TERM_PROGRAM=WezTerm`) > Sixel (fallback).
+- **FR-G1**: Auto-detect renderer: `FUTON_RENDERER` env override (`kitty`/`sixel`) > Sixel inside tmux or zellij (`TMUX` set with a `tmux*`/`screen*` `TERM`, or `ZELLIJ` set: they pass Sixel through but not Kitty graphics, and keep the outer terminal's `KITTY_WINDOW_ID`/`TERM`) > Kitty (`TERM=xterm-kitty`, `KITTY_WINDOW_ID`, Ghostty via `TERM=xterm-ghostty` or `TERM_PROGRAM=ghostty`, WezTerm via `TERM_PROGRAM=WezTerm`, kwi via `TERM_PROGRAM=kwi`, Warp via `TERM_PROGRAM=WarpTerminal`) > Sixel (fallback).
 - **FR-G2**: Images fit the terminal size, **leaving the last row** for the footer/flash, preserving aspect ratio (Catmull-Rom resize via `golang.org/x/image/draw`).
 - **FR-G3**: Uses ANSI cursor positioning + screen clear (`\x1b[H\x1b[2J`); **no `\n` scrolling** in the reader.
 - **FR-G4**: Kitty protocol: PNG (fastest compression level) → base64 → 2048-byte chunks.
@@ -165,7 +165,7 @@ The keybindings table in `README.md` is the user-facing source of truth; FR-R1/F
 
 - **Language**: Go ≥ 1.26 (minimum in `go.mod`; releases are built with the latest stable Go); build/test commands live in `AGENTS.md`.
 - **Release**: GoReleaser — Linux + macOS × amd64 + arm64; `v*` tags; version injected into the binary (`main.Version`).
-- **Supported terminals**: Kitty, WezTerm, Ghostty, foot, iTerm2, Konsole, mlterm, XTerm (sixel).
+- **Supported terminals**: Kitty, WezTerm, Ghostty, kwi, Warp (Kitty graphics); foot, iTerm2, Konsole, Windows Terminal, VS Code (with images enabled), Rio, Contour, mintty, mlterm, XTerm (Sixel); tmux (built with Sixel) and zellij on top of a Sixel terminal. No images: Alacritty, GNOME Terminal and other VTE terminals, plain st.
 
 ## 8. Architecture Constraints
 

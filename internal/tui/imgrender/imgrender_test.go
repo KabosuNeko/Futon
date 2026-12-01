@@ -117,10 +117,14 @@ func TestNewPicksKittyForKittyCapableTerminals(t *testing.T) {
 		{"TERM": "xterm-ghostty"},
 		{"TERM": "xterm-256color", "TERM_PROGRAM": "ghostty"},
 		{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm"},
+		{"TERM": "xterm-256color", "TERM_PROGRAM": "kwi"},
+		{"TERM": "xterm-256color", "TERM_PROGRAM": "WarpTerminal"},
 	} {
 		t.Setenv("FUTON_RENDERER", "")
 		t.Setenv("KITTY_WINDOW_ID", "")
 		t.Setenv("TERM_PROGRAM", "")
+		t.Setenv("TMUX", "")
+		t.Setenv("ZELLIJ", "")
 		for k, v := range env {
 			t.Setenv(k, v)
 		}
@@ -133,6 +137,40 @@ func TestNewPicksKittyForKittyCapableTerminals(t *testing.T) {
 	t.Setenv("TERM_PROGRAM", "")
 	if _, ok := New().(sixelRenderer); !ok {
 		t.Error("foot must use Sixel")
+	}
+}
+
+func TestNewUsesSixelInsideMultiplexers(t *testing.T) {
+	for _, env := range []map[string]string{
+		// tmux started from kitty keeps KITTY_WINDOW_ID in every pane.
+		{"TMUX": "/tmp/tmux-1000/default,1,0", "TERM": "tmux-256color", "TERM_PROGRAM": "tmux", "KITTY_WINDOW_ID": "1"},
+		// zellij keeps the outer TERM as well.
+		{"ZELLIJ": "0", "TERM": "xterm-kitty", "KITTY_WINDOW_ID": "1"},
+	} {
+		t.Setenv("FUTON_RENDERER", "")
+		t.Setenv("TMUX", "")
+		t.Setenv("ZELLIJ", "")
+		t.Setenv("TERM_PROGRAM", "")
+		for k, v := range env {
+			t.Setenv(k, v)
+		}
+		if _, ok := New().(sixelRenderer); !ok {
+			t.Errorf("%v: want Sixel; multiplexers do not pass Kitty graphics", env)
+		}
+	}
+
+	t.Setenv("FUTON_RENDERER", "kitty")
+	if _, ok := New().(kittyRenderer); !ok {
+		t.Error("FUTON_RENDERER=kitty must still win inside a multiplexer")
+	}
+
+	// A kitty window opened from a tmux pane inherits TMUX but is not in tmux.
+	t.Setenv("FUTON_RENDERER", "")
+	t.Setenv("ZELLIJ", "")
+	t.Setenv("TMUX", "/tmp/tmux-1000/default,1,0")
+	t.Setenv("TERM", "xterm-kitty")
+	if _, ok := New().(kittyRenderer); !ok {
+		t.Error("a leaked TMUX outside tmux must not force Sixel")
 	}
 }
 

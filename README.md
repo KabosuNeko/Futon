@@ -26,13 +26,24 @@ Terminal cần support **Kitty Graphics Protocol** hoặc **Sixel**:
 | [Kitty](https://sw.kovidgoyal.net/kitty/) | Kitty (native) |
 | [WezTerm](https://wezfurlong.org/wezterm/) | Kitty + Sixel |
 | [Ghostty](https://ghostty.org/) | Kitty |
+| [kwi](https://apps.kde.org/kwi/) | Kitty |
+| [Warp](https://www.warp.dev/) | Kitty |
 | [foot](https://codeberg.org/dnkl/foot) | Sixel |
 | [iTerm2](https://iterm2.com/) | Sixel |
-| [Konsole](https://konsole.kde.org/) | Sixel |
+| [Konsole](https://konsole.kde.org/) | Sixel (từ 22.04) |
+| [Windows Terminal](https://github.com/microsoft/terminal) | Sixel (từ 1.22, chạy Futon trong WSL) |
+| [VS Code](https://code.visualstudio.com/) | Sixel (bật `terminal.integrated.enableImages`) |
+| [Rio](https://rioterm.com/) | Sixel |
+| [Contour](https://contour-terminal.org/) | Sixel |
+| [mintty](https://mintty.github.io/) | Sixel |
 | [mlterm](https://github.com/arakiken/mlterm) | Sixel |
 | [XTerm](https://invisible-island.net/xterm/) | Sixel (compile với `--enable-sixel`) |
 
-Kitty protocol nhanh hơn. Với Kitty, Ghostty và WezTerm, Futon tự dùng Kitty; terminal khác dùng Sixel. Có thể ép bằng `FUTON_RENDERER=kitty` hoặc `FUTON_RENDERER=sixel`.
+Kitty protocol nhanh hơn. Với Kitty, Ghostty, WezTerm, kwi và Warp, Futon tự dùng Kitty; terminal khác dùng Sixel. Có thể ép bằng `FUTON_RENDERER=kitty` hoặc `FUTON_RENDERER=sixel`.
+
+Trong tmux (phải build với `--enable-sixel`) hoặc zellij, Futon dùng Sixel vì hai cái này không chuyển tiếp Kitty protocol, nên terminal bên ngoài cũng phải có Sixel.
+
+Không hiện được ảnh: Alacritty, GNOME Terminal và các terminal dựa trên VTE (Ptyxis, Tilix...), st bản gốc (cần patch sixel).
 
 ## Cài đặt
 
