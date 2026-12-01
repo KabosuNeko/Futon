@@ -68,7 +68,12 @@ func FetchCover(ctx context.Context, p MangaProvider, coverURL string) ([]byte, 
 	if r, ok := p.(coverReferrer); ok {
 		referer = r.coverReferer()
 	}
-	data, _, err := fetchImage(ctx, coverURL, browserUserAgent, referer)
+	// MangaDex answers browser UAs with a bot challenge page, not the image.
+	userAgent := browserUserAgent
+	if a, ok := p.(imageAgent); ok {
+		userAgent = a.imageUserAgent()
+	}
+	data, _, err := fetchImage(ctx, coverURL, userAgent, referer)
 	return data, err
 }
 

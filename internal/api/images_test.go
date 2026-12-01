@@ -23,19 +23,21 @@ func TestFetchCoverUsesProviderReferer(t *testing.T) {
 	cases := []struct {
 		provider MangaProvider
 		want     string
+		ua       string
 	}{
-		{testQQ("https://qq.example"), "https://qq.example"},
-		{NewCuuTruyenProvider(), cuutruyenBaseURL + "/"},
-		{NewMangaDexProvider(), "https://mangadex.org"},
-		{NewBaoTangTruyenProvider(), baotangtruyenBaseURL},
+		{testQQ("https://qq.example"), "https://qq.example", browserUserAgent},
+		{NewCuuTruyenProvider(), cuutruyenBaseURL + "/", browserUserAgent},
+		// A browser UA gets MangaDex's bot challenge instead of the cover.
+		{NewMangaDexProvider(), "https://mangadex.org", mangadexImageUserAgent},
+		{NewBaoTangTruyenProvider(), baotangtruyenBaseURL, browserUserAgent},
 	}
 	for _, c := range cases {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if got := r.Header.Get("Referer"); got != c.want {
 				t.Errorf("%s cover Referer = %q, want %q", c.provider.Name(), got, c.want)
 			}
-			if got := r.Header.Get("User-Agent"); got != browserUserAgent {
-				t.Errorf("%s cover UA = %q", c.provider.Name(), got)
+			if got := r.Header.Get("User-Agent"); got != c.ua {
+				t.Errorf("%s cover UA = %q, want %q", c.provider.Name(), got, c.ua)
 			}
 			w.Write([]byte("cover"))
 		}))

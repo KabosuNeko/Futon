@@ -102,7 +102,8 @@ Navigation between screens uses custom `tea.Msg` types defined in `internal/tui/
 `imgrender.New()` auto-detects the terminal:
 
 - `FUTON_RENDERER=kitty|sixel` overrides detection.
-- Kitty protocol for kitty (`TERM=xterm-kitty` or `KITTY_WINDOW_ID`), Ghostty (`TERM=xterm-ghostty` or `TERM_PROGRAM=ghostty`) and WezTerm (`TERM_PROGRAM=WezTerm`).
+- Sixel inside tmux or zellij (`TMUX` set with a `tmux*`/`screen*` `TERM`, since `TMUX` leaks into terminal windows opened from a pane; or `ZELLIJ` set): they do not pass Kitty graphics and keep the outer `KITTY_WINDOW_ID`.
+- Kitty protocol for kitty (`TERM=xterm-kitty` or `KITTY_WINDOW_ID`), Ghostty (`TERM=xterm-ghostty` or `TERM_PROGRAM=ghostty`), WezTerm (`TERM_PROGRAM=WezTerm`), kwi (`TERM_PROGRAM=kwi`, built on libghostty, no Sixel) and Warp (`TERM_PROGRAM=WarpTerminal`, no Sixel).
 - Sixel otherwise.
 
 Every Kitty graphics command carries `q=2` so the terminal sends no replies into the input stream. The reader uses ANSI cursor positioning and explicit clear sequences (`\x1b_Ga=d,q=2;\x1b\\` and `\x1b[H\x1b[2J`). Avoid introducing normal `\n` scrolling in reader output.
@@ -121,7 +122,7 @@ Every Kitty graphics command carries `q=2` so the terminal sends no replies into
 
 ## Image Downloads
 
-- MangaDex image requests use `User-Agent: Futon-App/1.0 (https://github.com/KabosuNeko/Futon)` and **no** `Referer` header to avoid placeholder responses.
+- MangaDex image requests (pages and covers) use `User-Agent: Futon-App/1.0 (https://github.com/KabosuNeko/Futon)` (a browser UA gets a bot challenge page) and **no** `Referer` header on pages to avoid placeholder responses.
 - Providers declare image headers by implementing the optional `coverReferer`, `pageReferer(chapterID)` and `imageUserAgent` methods (see `images.go`); never switch on provider names. They also implement `lookupCover(ctx, mangaID)`, which finds the cover of a favorite/history entry saved without one (`api.LookupCover`). Chapter IDs may be paths, so the page Referer is built from the current mirror.
 - Reader downloads and CBZ export share `api.DownloadPage` / `api.DownloadChapterPages`, so both paths send the same headers and the same retry policy (3 attempts on network errors, 5xx, 429).
 
