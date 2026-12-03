@@ -17,7 +17,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **Read manga in the terminal** with an experience on par with web readers: image rendering, smooth page flipping, continuous chapter switching without waiting.
 - **Multi-source**: a manga can be found across multiple sources; results are merged and labeled with their source.
 - **Zero-friction resume**: reopening a manga returns to the exact chapter and page you were reading.
-- **Self-update**: new releases are detected and installed from within the app.
+- **Self-update**: new releases are detected inside the app (startup banner, `/update`) and installed with `futon update` on the command line (it may ask for sudo, which does not belong inside the TUI).
 - **Vim-style navigation** for keyboard-centric users.
 
 ## 3. Non-Goals (Out of scope)
@@ -96,6 +96,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **FR-L3**: `esc` while typing a number clears the input buffer; `esc` with no input returns to search.
 - **FR-L4**: HTML providers returning chapters **without a Number** fall back to displaying the Title; that title is also the chapter label passed to the reader, history and file names.
 - **FR-L5**: MangaDex chapter feed is filtered by the configured language (`/lang`), auto-paginated 500 chapters per request. External chapters (hosted on another site, no pages) are excluded, and when several groups upload the same chapter number only the first is listed.
+- **FR-L6**: Chapters before the last-read one (from history) are marked read: dimmed, with a `✓` so the mark does not depend on color. History keeps only the last chapter read, so chapters skipped over also count as read.
 
 ### 4.6 Reader
 
