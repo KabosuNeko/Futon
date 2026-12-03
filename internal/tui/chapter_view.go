@@ -2,10 +2,12 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/KabosuNeko/Futon/internal/models"
 	"github.com/KabosuNeko/Futon/internal/storage"
 	"github.com/mattn/go-runewidth"
 )
@@ -88,6 +90,9 @@ func (m ChapterListModel) buildContent() (string, int) {
 		Foreground(lipgloss.Color("3")).
 		Italic(true)
 
+	readStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("8"))
+
 	var contentLines []string
 	contentLines = append(contentLines, cardHeaderStyle.Render(fmt.Sprintf("󰋑 Danh sách chapter (%d)", len(m.chapters))))
 	contentLines = append(contentLines, dividerStyle.Render(strings.Repeat("─", max(1, boxW-4))))
@@ -109,6 +114,11 @@ func (m ChapterListModel) buildContent() (string, int) {
 		contentLines = append(contentLines, emptyStyle.Render("󰅚 Không có chapter nào."))
 	} else {
 		history, hasHistory := m.history, m.history != nil
+		// History keeps only the last chapter read: the ones before it count as read.
+		readBefore := -1
+		if hasHistory {
+			readBefore = slices.IndexFunc(m.chapters, func(ch models.Chapter) bool { return ch.ID == history.ChapterID })
+		}
 
 		viewportEnd := m.viewportStart + visible
 		if viewportEnd > len(m.chapters) {
@@ -141,10 +151,17 @@ func (m ChapterListModel) buildContent() (string, int) {
 			if ch.Number != "" {
 				label = fmt.Sprintf("Ch. %s - %s", ch.Number, title)
 			}
+			isRead := i < readBefore
+			if isRead {
+				label = "✓ " + label // the mark, not only the color, says it was read
+			}
 			line := runewidth.Truncate(prefix+label, truncW, "...")
-			if isCursor {
+			switch {
+			case isCursor:
 				line = selectedStyle.Render(line)
-			} else {
+			case isRead:
+				line = readStyle.Render(line)
+			default:
 				line = normalStyle.Render(line)
 			}
 			if badge != "" {

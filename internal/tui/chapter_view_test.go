@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/KabosuNeko/Futon/internal/models"
+	"github.com/KabosuNeko/Futon/internal/storage"
 )
 
 func TestChapterListFitsAnEightyColumnTerminal(t *testing.T) {
@@ -45,5 +46,33 @@ func TestChapterListFitsOrSaysTooSmall(t *testing.T) {
 		if rows >= 12 && strings.Contains(m.View().Content, "quá nhỏ") {
 			t.Errorf("chapter list at 80x%d shows the notice but fits", rows)
 		}
+	}
+}
+
+func TestChaptersBeforeTheLastReadOneAreMarkedRead(t *testing.T) {
+	m := NewChapterListModel("m", "Blue Lock", nil)
+	m.setSize(100, 30)
+	m.loading = false
+	for _, n := range []string{"1", "2", "3", "4"} {
+		m.chapters = append(m.chapters, models.Chapter{ID: "c" + n, Number: n, Title: "T" + n})
+	}
+	m.history = &storage.ReadHistory{ChapterID: "c3"}
+	m.cursor = 3
+
+	view := m.View().Content
+	for _, want := range []string{"✓ Ch. 1 - T1", "✓ Ch. 2 - T2", "Ch. 3 - T3", "[Đang đọc]", "Ch. 4 - T4"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("missing %q in:\n%s", want, view)
+		}
+	}
+	for _, notRead := range []string{"✓ Ch. 3", "✓ Ch. 4"} {
+		if strings.Contains(view, notRead) {
+			t.Errorf("%q is marked read; only chapters before the last-read one are", notRead)
+		}
+	}
+
+	m.history = nil
+	if strings.Contains(m.View().Content, "✓") {
+		t.Error("without history no chapter is read")
 	}
 }
