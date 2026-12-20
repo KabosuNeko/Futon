@@ -106,7 +106,7 @@ Navigation between screens uses custom `tea.Msg` types defined in `internal/tui/
 - Kitty protocol for kitty (`TERM=xterm-kitty` or `KITTY_WINDOW_ID`), Ghostty (`TERM=xterm-ghostty` or `TERM_PROGRAM=ghostty`), WezTerm (`TERM_PROGRAM=WezTerm`), kwi (`TERM_PROGRAM=kwi`, built on libghostty, no Sixel) and Warp (`TERM_PROGRAM=WarpTerminal`, no Sixel).
 - Sixel otherwise.
 
-Every Kitty graphics command carries `q=2` so the terminal sends no replies into the input stream. The reader uses ANSI cursor positioning and explicit clear sequences (`\x1b_Ga=d,q=2;\x1b\\` and `\x1b[H\x1b[2J`). Avoid introducing normal `\n` scrolling in reader output.
+Every Kitty graphics command carries `q=2` so the terminal sends no replies into the input stream. The reader uses ANSI cursor positioning and explicit clear sequences (`\x1b_Ga=d,q=2;\x1b\\` and `\x1b[H\x1b[2J`). Avoid introducing normal `\n` scrolling in reader output. Reader frames go out through `paintFrame` (one synchronized update, mode 2026); `frameContent` returns "" to keep the previous page up while a downloaded one renders; `paintCmd` draws a Sixel page over the previous one instead of clearing the screen (see FR-G5: Konsole drops an image when any cell of it is erased).
 
 ## Image Cache
 

@@ -86,11 +86,6 @@ func chapterNavCmd(chapterID, mangaID, mangaTitle string, allChapterIDs, allChap
 	}
 }
 
-// clearGraphicsCmd deletes every terminal image without touching text.
-func clearGraphicsCmd() tea.Cmd {
-	return tea.Raw(kittyClearSeq)
-}
-
 // clearScreenCmd deletes every terminal image and repaints the screen blank so
 // the next rendered screen is not ghosted by stale image pixels.
 func clearScreenCmd() tea.Cmd {

@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -115,7 +116,7 @@ func TestReaderPageReadyFrameContainsImage(t *testing.T) {
 		t.Errorf("expected page footer in the page-ready frame, got %q", frame)
 	}
 
-	ox, oy := m.imageRect(rendered)
+	ox, oy, _, _ := m.imageRect(rendered)
 	wantMove := fmt.Sprintf("\x1b[%d;%dH", oy+1, ox+1)
 	if !strings.Contains(frame, wantMove) {
 		t.Errorf("expected image cursor position %q in frame %q", wantMove, frame)
@@ -133,8 +134,8 @@ func TestReaderResizeReframes(t *testing.T) {
 	rendered := imgrender.RenderedImage{EscapeSequence: "\x1b_Gimg\x1b\\", WidthPx: 10, HeightPx: 10}
 
 	newM, cmd := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	if frame := collectRawPayloads(cmd); !strings.Contains(frame, "Đang render ảnh...") {
-		t.Errorf("expected loading frame after resize, got %q", frame)
+	if frame := collectRawPayloads(cmd); frame != "" {
+		t.Errorf("the old page must stay up while the new size renders, got %q", frame)
 	}
 
 	sm := newM.(ReaderModel)
@@ -148,13 +149,114 @@ func TestReaderResizeReframes(t *testing.T) {
 	}
 }
 
-func TestClearGraphicsCmdEmitsRaw(t *testing.T) {
-	payload := collectRawPayloads(clearGraphicsCmd())
-	if payload != kittyClearSeq {
-		t.Errorf("clearGraphicsCmd payload = %q, want %q", payload, kittyClearSeq)
+// Changing page must go from one image to the next in a single synchronized
+// paint, with nothing drawn while a downloaded page renders.
+func TestReaderPageChangeDoesNotFlicker(t *testing.T) {
+	for _, fitWidth := range []bool{false, true} {
+		m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
+		m.step = stepRead
+		m.fitWidth = fitWidth
+		m.total = 3
+		m.imageData = [][]byte{{1}, {1}, nil}
+		m.setCached(0, imgrender.RenderedImage{EscapeSequence: "IMG0", WidthPx: 10, HeightPx: 10})
+		m.lastFrame = m.frameContent()
+
+		next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+		m = next.(ReaderModel)
+		if m.currentIdx != 1 || !m.isLoading {
+			t.Fatalf("fitWidth=%v: page %d, loading %v", fitWidth, m.currentIdx, m.isLoading)
+		}
+		if frame := m.frameContent(); frame != "" {
+			t.Errorf("fitWidth=%v: painted while rendering: %q", fitWidth, frame)
+		}
+
+		next, cmd := m.Update(renderDoneMsg{
+			index: 1, chapterID: "c1", gen: m.renderGen, windowed: fitWidth, totalRows: 1,
+			img: imgrender.RenderedImage{EscapeSequence: "IMG1", WidthPx: 10, HeightPx: 10},
+		})
+		payload := collectRawPayloads(cmd)
+		if !strings.HasPrefix(payload, "\x1b[?2026h") || !strings.HasSuffix(payload, "\x1b[?2026l") || strings.Count(payload, "IMG1") != 1 {
+			t.Errorf("fitWidth=%v: want one synchronized paint of the new page, got %q", fitWidth, payload)
+		}
+
+		// A page that is not downloaded yet says so.
+		next, _ = next.(ReaderModel).Update(tea.KeyPressMsg{Code: tea.KeyRight})
+		if frame := next.(ReaderModel).frameContent(); !strings.Contains(frame, "Đang tải trang 3...") {
+			t.Errorf("fitWidth=%v: no loading text for a missing page: %q", fitWidth, frame)
+		}
 	}
-	if strings.Contains(payload, "\x1b[H\x1b[2J") {
-		t.Errorf("clearGraphicsCmd must not clear the screen, got %q", payload)
+}
+
+// A Sixel page is drawn over the one before without a screen clear: rows
+// outside it are erased, and on its rows only the cells where the old page
+// shows beyond it, never a cell of a page the new one covers (Konsole would
+// drop it).
+func TestReaderSixelPagesOverpaint(t *testing.T) {
+	m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
+	m.step = stepRead
+	m.width, m.height = 80, 24
+	m.total = 2
+	m.imageData = [][]byte{{1}, {1}}
+	// 8x16 cells: page 1 is 84x80 px at cell (34,8) and paints 84 rows of
+	// pixels (whole 6px Sixel bands), page 2 is 600x300 px at cell (2,1).
+	m.setCached(0, imgrender.RenderedImage{EscapeSequence: "\x1bPIMG0\x1b\\", WidthPx: 84, HeightPx: 80})
+	m.setCached(1, imgrender.RenderedImage{EscapeSequence: "\x1bPIMG1\x1b\\", WidthPx: 600, HeightPx: 300})
+
+	paint := func(idx int) string {
+		m.currentIdx = idx
+		next, cmd := m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+		m = next.(ReaderModel)
+		return collectRawPayloads(cmd)
+	}
+	if payload := paint(0); !strings.Contains(payload, clearScreenSeq) {
+		t.Errorf("the first page must clear the screen: %q", payload)
+	}
+	payload := paint(1)
+	if strings.Contains(payload, "\x1b[2J") || !strings.Contains(payload, "IMG1") {
+		t.Fatalf("want the covering page without a screen clear: %q", payload)
+	}
+	for _, want := range []string{"\x1b[1;1H\x1b[2K", "\x1b[21;1H\x1b[2K", "\x1b[24;1H\x1b[2K"} {
+		if !strings.Contains(payload, want) {
+			t.Errorf("missing erase %q in %q", want, payload)
+		}
+	}
+	if strings.Contains(payload, "\x1b[2;1H\x1b[2K") || regexp.MustCompile(`\x1b\[\d+X`).MatchString(payload) {
+		t.Error("no row of the image may be erased (Konsole drops the whole image)")
+	}
+	if strings.Index(payload, "Trang 2/2") < strings.Index(payload, "\x1b[24;1H\x1b[2K") {
+		t.Error("the footer must be drawn after the erase")
+	}
+	payload = paint(0)
+	if strings.Contains(payload, "\x1b[2J") {
+		t.Errorf("a smaller page must not clear the screen: %q", payload)
+	}
+	// The old page shows right of the new one from its partly covered cell 45.
+	for _, want := range []string{"\x1b[8;1H\x1b[2K", "\x1b[9;3H\x1b[32X", "\x1b[13;45H\x1b[33X", "\x1b[14;1H\x1b[2K", "\x1b[15;1H\x1b[2K"} {
+		if i := strings.Index(payload, want); i < 0 || i > strings.Index(payload, "IMG0") {
+			t.Errorf("erase %q missing or after the image in %q", want, payload)
+		}
+	}
+	if strings.Contains(payload, "\x1b[9;1H\x1b[2K") {
+		t.Error("a row of the new page must not be erased whole")
+	}
+}
+
+// A resize wipes the screen, so the page is painted again even when its frame
+// comes out equal to the last one.
+func TestReaderResizeRepaintsEqualFrame(t *testing.T) {
+	m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
+	m.step = stepRead
+	m.total = 1
+	m.imageData = [][]byte{{1}}
+	img := imgrender.RenderedImage{EscapeSequence: "IMG0", WidthPx: 10, HeightPx: 10}
+	m.setCached(0, img)
+	m.lastFrame = m.frameContent()
+
+	next, _ := m.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+	m = next.(ReaderModel)
+	_, cmd := m.Update(renderDoneMsg{index: 0, chapterID: "c1", gen: m.renderGen, img: img})
+	if payload := collectRawPayloads(cmd); !strings.Contains(payload, "IMG0") {
+		t.Errorf("page not repainted after a resize: %q", payload)
 	}
 }
 
