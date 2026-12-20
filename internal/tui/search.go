@@ -188,11 +188,11 @@ func (m SearchModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	newM, cmd := m.update(msg)
 	if key := newM.coverPaintState(); key != m.coverKey {
 		// Sixel images are plain pixels in cells that the renderer thinks are
-		// blank, so they stay until erased: wipe the old area before the new
-		// frame paints (Kitty images go with the delete in the same sequence).
+		// blank, so they stay until erased when the preview area moves or goes.
+		// The renderer must do it: it may draw the new view before a tea.Raw
+		// erase is written, which then wipes cells it will not draw again.
 		if old := m.coverKey; old.isSplit && !sameCoverArea(old, key) {
-			old.draw = false
-			cmd = tea.Batch(tea.Raw(m.coverSequence(old)), cmd)
+			cmd = tea.Batch(tea.ClearScreen, cmd)
 		}
 		newM.coverKey = key
 		cmd = tea.Batch(cmd, tea.Tick(coverPaintDelay, func(time.Time) tea.Msg {
