@@ -152,7 +152,6 @@ func (m ReaderModel) jumpChapter(delta, startPage int) (ReaderModel, tea.Cmd) {
 		return m, tea.Sequence(
 			saveCmd,
 			m.saveHistoryCmd(0),
-			clearGraphicsCmd(),
 			func() tea.Msg { return preloadTransitionReadyMsg{} },
 		)
 	}

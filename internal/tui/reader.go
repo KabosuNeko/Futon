@@ -97,6 +97,8 @@ type ReaderModel struct {
 	width      int
 	height     int
 	lastFrame  string
+	// lastPage is the pixels of the Sixel page on screen, empty for none.
+	lastPage image.Rectangle
 	// exited is set by esc: renders still in flight and resizes routed here
 	// afterwards must not draw on the chapter list or the search screen.
 	exited bool
@@ -158,9 +160,8 @@ func (m ReaderModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if newM.exited {
 		return newM, cmd
 	}
-	if frame := newM.frameContent(); frame != newM.lastFrame {
-		newM.lastFrame = frame
-		cmd = tea.Batch(cmd, tea.Raw(frame))
+	if frame := newM.frameContent(); frame != "" && frame != newM.lastFrame {
+		cmd = tea.Batch(cmd, newM.paintCmd(frame))
 	}
 	return newM, cmd
 }
@@ -204,8 +205,8 @@ func (m ReaderModel) update(msg tea.Msg) (ReaderModel, tea.Cmd) {
 	case readerFirstFrameMsg:
 		// Force a repaint: a frame emitted before this tick may have been
 		// erased by the renderer's transition flush.
-		m.lastFrame = m.frameContent()
-		return m, tea.Raw(m.lastFrame)
+		m.lastPage = image.Rectangle{}
+		return m, m.paintCmd(m.frameContent())
 	}
 	return m, nil
 }

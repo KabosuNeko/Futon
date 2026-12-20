@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/export"
@@ -156,6 +157,8 @@ func (m ReaderModel) handleWindowSize(msg tea.WindowSizeMsg) (ReaderModel, tea.C
 	m.width = msg.Width
 	m.height = msg.Height
 	m.resetImageCache() // pages are rendered for the terminal size
+	// The renderer erases on resize: repaint even an equal frame, in full.
+	m.lastFrame, m.lastPage = "", image.Rectangle{}
 	if m.step == stepRead && m.validCurrentImage() {
 		m.isLoading = true
 		return m, m.renderCmd(m.currentIdx)
