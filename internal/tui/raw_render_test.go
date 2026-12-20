@@ -409,21 +409,24 @@ func TestSearchCoverClearsWhenLayoutLeavesSplit(t *testing.T) {
 
 	newM2, cmd := sm.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
 	sm2 := newM2.(SearchModel)
-	// Sixel pixels stay in the old preview cells: they are erased at once,
-	// before the deferred paint. (A tick command runs only once.)
-	old := sm.coverPaintState()
-	var erase, into string
+	// Sixel pixels stay in the old preview cells, so the renderer clears and
+	// redraws; a raw erase could land on the view already drawn after it.
+	// (A tick command runs only once.)
+	var raw, into string
+	cleared := false
 	for _, msg := range collectMessages(cmd) {
 		switch msg := msg.(type) {
 		case tea.RawMsg:
-			erase += fmt.Sprint(msg.Msg)
+			raw += fmt.Sprint(msg.Msg)
 		case coverPaintMsg:
 			_, rawCmd := sm2.Update(msg)
 			into = collectRawPayloads(rawCmd)
+		default:
+			cleared = cleared || msg == tea.ClearScreen()
 		}
 	}
-	if !strings.Contains(erase, fmt.Sprintf("\x1b[%d;%dH\x1b[%dX", old.clearFrom, old.eraseCol, old.eraseW)) {
-		t.Errorf("old preview area not erased on leaving the split layout: %q", erase)
+	if !cleared || raw != "" {
+		t.Errorf("leaving the split layout: renderer clear = %v, raw output = %q", cleared, raw)
 	}
 	want := "\x1b_Ga=d,d=A,q=2\x1b\\\x1b_Ga=d,d=a,q=2\x1b\\"
 	if into != want {
