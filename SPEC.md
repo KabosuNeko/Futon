@@ -177,7 +177,7 @@ The keybindings table in `README.md` is the user-facing source of truth; FR-R1/F
 ## 9. Definition of Done (for every change)
 
 1. Clean build: `go build ./...`.
-2. Tests pass: `go test ./...` and `go test -race ./...`. CI (`.github/workflows/ci.yml`) runs gofmt, `go vet`, `go test -race` and Linux/macOS builds on every push and PR; the release workflow runs vet + tests before GoReleaser, so a failing tag publishes nothing.
+2. Tests pass: `go test ./...` and `go test -race ./...`. CI (`.github/workflows/ci.yml`) runs gofmt, `go vet`, `staticcheck`, `go test -race` and Linux/macOS builds on every push and PR; the release workflow runs vet + tests before GoReleaser, so a failing tag publishes nothing.
 3. Regression test for any changed TUI/storage behavior.
 4. `SPEC.md` / `README.md` updated if user-facing behavior changes.
 5. No type-error suppression; no removed tests.
