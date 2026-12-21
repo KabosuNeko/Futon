@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// jpegMagic makes a test response look like an image.
+const jpegMagic = "\xff\xd8\xff"
+
 // testQQ returns a TruyenQQ provider pointed at base, without domain probing.
 func testQQ(base string) *TruyenQQProvider {
 	p := NewTruyenQQProvider()
@@ -39,11 +42,11 @@ func TestFetchCoverUsesProviderReferer(t *testing.T) {
 			if got := r.Header.Get("User-Agent"); got != c.ua {
 				t.Errorf("%s cover UA = %q, want %q", c.provider.Name(), got, c.ua)
 			}
-			w.Write([]byte("cover"))
+			w.Write([]byte(jpegMagic + "cover"))
 		}))
 		data, err := FetchCover(context.Background(), c.provider, srv.URL)
 		srv.Close()
-		if err != nil || string(data) != "cover" {
+		if err != nil || string(data) != jpegMagic+"cover" {
 			t.Errorf("%s FetchCover = %q, %v", c.provider.Name(), data, err)
 		}
 	}
@@ -63,12 +66,12 @@ func TestDownloadPageMangaDexHeaders(t *testing.T) {
 		if got := r.Header.Get("Referer"); got != "" {
 			t.Errorf("MangaDex Referer = %q, want none", got)
 		}
-		w.Write([]byte("image-bytes"))
+		w.Write([]byte(jpegMagic + "image-bytes"))
 	}))
 	defer srv.Close()
 
 	data, err := DownloadPage(context.Background(), NewMangaDexProvider(), "chapter-uuid", srv.URL)
-	if err != nil || string(data) != "image-bytes" {
+	if err != nil || string(data) != jpegMagic+"image-bytes" {
 		t.Fatalf("DownloadPage = %q, %v", data, err)
 	}
 }
@@ -81,7 +84,7 @@ func TestDownloadPageUsesChapterReferer(t *testing.T) {
 		if got := r.Header.Get("User-Agent"); got != defaultImageUserAgent {
 			t.Errorf("User-Agent = %q, want %q", got, defaultImageUserAgent)
 		}
-		w.Write([]byte("image-bytes"))
+		w.Write([]byte(jpegMagic + "image-bytes"))
 	}))
 	defer srv.Close()
 
@@ -95,7 +98,7 @@ func TestDownloadPageWithoutProvider(t *testing.T) {
 		if r.Header.Get("Referer") != "" {
 			t.Errorf("unexpected Referer %q", r.Header.Get("Referer"))
 		}
-		w.Write([]byte("x"))
+		w.Write([]byte(jpegMagic))
 	}))
 	defer srv.Close()
 	if _, err := DownloadPage(context.Background(), nil, "c", srv.URL); err != nil {
@@ -115,7 +118,7 @@ func TestDownloadPageRetriesTransientErrors(t *testing.T) {
 			http.Error(w, "busy", http.StatusServiceUnavailable)
 			return
 		}
-		w.Write([]byte("image-bytes"))
+		w.Write([]byte(jpegMagic + "image-bytes"))
 	}))
 	defer srv.Close()
 
@@ -149,7 +152,7 @@ func TestDownloadChapterPagesFailsOnAnyMissingPage(t *testing.T) {
 			http.Error(w, "gone", http.StatusNotFound)
 			return
 		}
-		w.Write([]byte("jpg"))
+		w.Write([]byte(jpegMagic))
 	}))
 	defer srv.Close()
 
@@ -162,7 +165,7 @@ func TestDownloadChapterPagesFailsOnAnyMissingPage(t *testing.T) {
 
 func TestDownloadChapterPagesKeepsOrder(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(r.URL.Path))
+		w.Write([]byte(jpegMagic + r.URL.Path))
 	}))
 	defer srv.Close()
 
@@ -175,7 +178,7 @@ func TestDownloadChapterPagesKeepsOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, img := range images {
-		if want := fmt.Sprintf("/p%d", i); string(img) != want {
+		if want := fmt.Sprintf(jpegMagic+"/p%d", i); string(img) != want {
 			t.Errorf("images[%d] = %q, want %q", i, img, want)
 		}
 	}
@@ -254,5 +257,21 @@ func TestBaoTangCoverNeverFallsBackToTheLogo(t *testing.T) {
 	bt.baseURL = srv.URL
 	if got, err := LookupCover(context.Background(), bt, "/truyen-tranh/x"); err == nil {
 		t.Errorf("cover = %q, want an error instead of the og:image logo", got)
+	}
+}
+
+func TestDownloadChapterPagesRejectsHTML(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/2" {
+			fmt.Fprint(w, "<html><body>Just a moment...</body></html>")
+			return
+		}
+		w.Write([]byte(jpegMagic))
+	}))
+	defer srv.Close()
+
+	_, err := DownloadChapterPages(context.Background(), nil, "", []string{srv.URL + "/1", srv.URL + "/2"})
+	if err == nil || !strings.Contains(err.Error(), "trang 2/2") {
+		t.Fatalf("err = %v, want it to name page 2/2", err)
 	}
 }
