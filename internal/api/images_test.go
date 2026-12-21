@@ -18,7 +18,7 @@ const jpegMagic = "\xff\xd8\xff"
 func testQQ(base string) *TruyenQQProvider {
 	p := NewTruyenQQProvider()
 	p.baseURL = base
-	p.domainOnce.Do(func() {})
+	p.resolved = true
 	return p
 }
 

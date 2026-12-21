@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -139,10 +140,63 @@ func (m *MangaDexProvider) Search(ctx context.Context, query string) ([]models.M
 }
 
 func (m *MangaDexProvider) FetchLatest(ctx context.Context, page int) ([]models.Manga, error) {
-	return m.Filter(ctx, FilterOptions{Page: page})
+	ids, err := m.latestIDs(ctx, page)
+	if err != nil || len(ids) == 0 {
+		return nil, err // without ids, /manga would list arbitrary titles
+	}
+	params := m.listParams(len(ids), 0)
+	params["ids[]"] = ids
+	mangas, _, err := m.list(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	// The API ignores the order of ids[].
+	slices.SortFunc(mangas, func(a, b models.Manga) int {
+		return slices.Index(ids, a.ID) - slices.Index(ids, b.ID)
+	})
+	return mangas, nil
+}
+
+// latestIDs returns the manga of the newest chapters in the configured
+// language, newest first. /manga cannot sort by that: updatedAt changes when
+// a title's details are edited, latestUploadedChapter counts every language.
+func (m *MangaDexProvider) latestIDs(ctx context.Context, page int) ([]string, error) {
+	const limit = 50
+	params := url.Values{
+		"limit":                {strconv.Itoa(limit)},
+		"offset":               {strconv.Itoa((max(1, page) - 1) * limit)},
+		"translatedLanguage[]": {m.Lang()},
+		"includeExternalUrl":   {"0"},
+		"order[readableAt]":    {"desc"},
+	}
+	resp, err := httpGet(ctx, m.httpClient, mangadexBaseURL+"/chapter?"+params.Encode(), defaultUserAgent)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var result struct {
+		Data []struct {
+			Relationships []mangadexRelationship `json:"relationships"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("parse JSON: %w", err)
+	}
+	var ids []string
+	for _, chapter := range result.Data {
+		for _, rel := range chapter.Relationships {
+			if rel.Type == "manga" && !slices.Contains(ids, rel.ID) {
+				ids = append(ids, rel.ID)
+			}
+		}
+	}
+	return ids, nil
 }
 
 func (m *MangaDexProvider) Filter(ctx context.Context, opts FilterOptions) ([]models.Manga, error) {
+	if opts.Status == 0 && opts.Sort == 0 && opts.Genre == 0 {
+		return m.FetchLatest(ctx, opts.Page)
+	}
 	page := max(1, opts.Page)
 	params := m.listParams(20, (page-1)*20)
 
@@ -161,7 +215,7 @@ func (m *MangaDexProvider) Filter(ctx context.Context, opts FilterOptions) ([]mo
 	case 3:
 		params.Set("order[title]", "asc")
 	default:
-		params.Set("order[updatedAt]", "desc")
+		params.Set("order[latestUploadedChapter]", "desc")
 	}
 
 	tag, err := genreSlug(mangadexGenreTags, opts.Genre)
@@ -282,6 +336,7 @@ type mangadexManga struct {
 }
 
 type mangadexRelationship struct {
+	ID         string                 `json:"id"`
 	Type       string                 `json:"type"`
 	Attributes *mangadexRelAttributes `json:"attributes"`
 }

@@ -218,16 +218,12 @@ func (m SearchModel) renderPreviewPane() string {
 	contentLines = append(contentLines, source, author,
 		strings.Join(metaParts, "  ·  "), strings.Join(genreBadges, " "), "", "")
 
-	boxH := m.listVisibleItems() + 4
+	boxH := m.listVisibleItems() + 4 // the cover is painted on the empty rows left
 	if m.coverLoading {
 		contentLines = append(contentLines, loadingStyle.Render("⏳ Đang tải ảnh bìa..."))
-	} else if m.currentCover != nil {
-		_, cellH := imgrender.CellSize()
-		imgRows := min(max(1, m.currentCover.HeightPx/cellH), max(2, boxH-11))
-		contentLines = append(contentLines, make([]string, imgRows)...)
-	} else if focused.CoverURL == "" {
+	} else if m.currentCover == nil && focused.CoverURL == "" {
 		contentLines = append(contentLines, dimStyle.Render("󰋩 (Không có ảnh bìa)"))
-	} else {
+	} else if m.currentCover == nil {
 		contentLines = append(contentLines, dimStyle.Render("󰋩 (Chưa tải ảnh bìa)"))
 	}
 

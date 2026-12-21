@@ -59,6 +59,9 @@ func (m *SearchModel) setCover(img *imgrender.RenderedImage) {
 }
 
 func (m *SearchModel) updateFocusedCover() tea.Cmd {
+	box := m.previewBox()
+	sameBox := box == m.currentCoverBox
+	m.currentCoverBox = box
 	focused, ok := m.focusedManga()
 	if ok && focused.CoverURL == "" && m.canLookupCover(focused) {
 		// Debounced like a cover fetch: scrolling past entries must not send
@@ -74,11 +77,11 @@ func (m *SearchModel) updateFocusedCover() tea.Cmd {
 		m.coverLoading = false
 		return nil
 	}
-	if m.currentCoverID == focused.ID && (m.currentCover != nil || m.coverLoading) {
+	if sameBox && m.currentCoverID == focused.ID && (m.currentCover != nil || m.coverLoading) {
 		return nil
 	}
 	m.currentCoverID = focused.ID
-	if img, cached := m.coverCache[focused.CoverURL]; cached {
+	if img, cached := m.coverCache[coverCacheKey{focused.CoverURL, box}]; cached {
 		m.setCover(&img)
 		m.coverLoading = false
 		return nil
@@ -148,6 +151,7 @@ type coverDebounceMsg struct {
 type coverRenderedMsg struct {
 	mangaID  string
 	coverURL string
+	box      coverBox
 	rendered imgrender.RenderedImage
 	err      error
 }
@@ -161,19 +165,20 @@ func debounceCover(mangaID, coverURL string, delay time.Duration) tea.Cmd {
 	})
 }
 
-func fetchAndRenderCoverCmd(renderer imgrender.Renderer, provider api.MangaProvider, mangaID, coverURL string, cols, rows int) tea.Cmd {
+func fetchAndRenderCoverCmd(renderer imgrender.Renderer, provider api.MangaProvider, mangaID, coverURL string, box coverBox) tea.Cmd {
 	return func() tea.Msg {
 		data, err := api.FetchCover(context.Background(), provider, coverURL)
 		if err != nil {
 			return coverRenderedMsg{mangaID: mangaID, coverURL: coverURL, err: err}
 		}
-		rendered, err := renderer.RenderInBox(data, cols, rows)
+		rendered, err := renderer.RenderInBox(data, box.cols, box.rows)
 		if err != nil {
 			return coverRenderedMsg{mangaID: mangaID, coverURL: coverURL, err: err}
 		}
 		return coverRenderedMsg{
 			mangaID:  mangaID,
 			coverURL: coverURL,
+			box:      box,
 			rendered: rendered,
 		}
 	}
@@ -220,22 +225,25 @@ func (m SearchModel) coverSequence(key coverPaintKey) string {
 	return fmt.Sprintf("\x1b[s%s\x1b[%d;%dH%s\x1b[u", clearSeq.String(), key.imgRow, key.imgCol, m.currentCover.EscapeSequence)
 }
 
-func (m SearchModel) previewBoxSize() (cols, rows int) {
+// coverBox is the room for the cover in the preview card, in cells, and the
+// cell size in pixels: a cover rendered for one box does not fit another.
+type coverBox struct{ cols, rows, cellW, cellH int }
+
+func (m SearchModel) previewBox() coverBox {
 	if m.width < 80 {
-		return 0, 0
+		return coverBox{}
 	}
-	previewW := m.previewPaneWidth()
-	cols = previewW - 8
-	boxH := m.listVisibleItems() + 4
-	rows = boxH - 11
-	if cols < 12 {
-		cols = 12
+	cellW, cellH := imgrender.CellSize()
+	return coverBox{
+		cols: max(12, m.previewPaneWidth()-8),
+		// The card has 4 rows more than the list; 11 go to text and border.
+		rows:  max(1, min(14, m.listVisibleItems()+4-11)),
+		cellW: cellW,
+		cellH: cellH,
 	}
-	if rows < 4 {
-		rows = 4
-	}
-	if rows > 14 {
-		rows = 14
-	}
-	return cols, rows
+}
+
+type coverCacheKey struct {
+	url string
+	box coverBox
 }

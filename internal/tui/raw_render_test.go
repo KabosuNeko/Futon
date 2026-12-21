@@ -336,6 +336,7 @@ func TestSearchCoverDrawEmitsRawSequence(t *testing.T) {
 	newM, cmd := m.Update(coverRenderedMsg{
 		mangaID:  "m1",
 		coverURL: "https://example.com/cover.jpg",
+		box:      m.previewBox(),
 		rendered: rendered,
 	})
 	sm := newM.(SearchModel)
@@ -372,6 +373,7 @@ func TestSearchCoverClearOnHide(t *testing.T) {
 	newM, paintCmd := m.Update(coverRenderedMsg{
 		mangaID:  "m1",
 		coverURL: "https://example.com/cover.jpg",
+		box:      m.previewBox(),
 		rendered: rendered,
 	})
 	sm := newM.(SearchModel)
@@ -402,6 +404,7 @@ func TestSearchCoverClearsWhenLayoutLeavesSplit(t *testing.T) {
 	newM, paintCmd := m.Update(coverRenderedMsg{
 		mangaID:  "m1",
 		coverURL: "https://example.com/cover.jpg",
+		box:      m.previewBox(),
 		rendered: rendered,
 	})
 	sm := newM.(SearchModel)
@@ -443,6 +446,7 @@ func TestSearchCoverPaintNotRepeatedOnUnrelatedMsg(t *testing.T) {
 	newM, paintCmd := m.Update(coverRenderedMsg{
 		mangaID:  "m1",
 		coverURL: "https://example.com/cover.jpg",
+		box:      m.previewBox(),
 		rendered: rendered,
 	})
 	sm := newM.(SearchModel)

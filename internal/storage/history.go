@@ -27,9 +27,10 @@ var (
 	historyCache  map[string]ReadHistory // keyed by historyKey
 	historyLoaded bool
 	flushTimer    *time.Timer
-	// historyDeleted holds keys removed in this session, so merging the file
-	// written by another Futon window does not bring them back.
-	historyDeleted = map[string]bool{}
+	// historyDeleted holds when a key was removed in this session, so merging
+	// the file written by another Futon window does not bring it back, unless
+	// that window read the manga again later.
+	historyDeleted = map[string]int64{}
 	// flushMu serializes flushes: the debounce timer and an explicit flush
 	// may run together, and an older snapshot must not be renamed in last.
 	flushMu sync.Mutex
@@ -208,7 +209,7 @@ func sortedHistory() []ReadHistory {
 // forgetHistory removes an entry for good. Callers hold historyMu.
 func forgetHistory(key string) {
 	delete(historyCache, key)
-	historyDeleted[key] = true
+	historyDeleted[key] = time.Now().Unix()
 }
 
 // mergeHistoryFromDisk takes in entries that another Futon window wrote since
@@ -222,7 +223,7 @@ func mergeHistoryFromDisk() {
 	}
 	for _, e := range entries {
 		key := historyKey(e.MangaID, e.Provider)
-		if historyDeleted[key] {
+		if at, deleted := historyDeleted[key]; deleted && e.UpdatedAt <= at {
 			continue
 		}
 		if cur, ok := historyCache[key]; !ok || e.UpdatedAt > cur.UpdatedAt {
@@ -279,9 +280,7 @@ func scheduleFlush() {
 	if flushTimer != nil {
 		flushTimer.Stop()
 	}
-	flushTimer = time.AfterFunc(flushDelay, func() {
-		if err := FlushHistory(); err != nil {
-			fmt.Fprintf(os.Stderr, "futon: flush history: %v\n", err)
-		}
-	})
+	// An error is not printed here, over the interface: the flush at exit
+	// tries again and reports it.
+	flushTimer = time.AfterFunc(flushDelay, func() { _ = FlushHistory() })
 }

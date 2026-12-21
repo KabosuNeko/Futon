@@ -174,7 +174,7 @@ func resetHistoryForTest() {
 	historyMu.Lock()
 	historyCache = nil
 	historyLoaded = false
-	historyDeleted = map[string]bool{}
+	historyDeleted = map[string]int64{}
 	historyMu.Unlock()
 }
 
@@ -358,5 +358,36 @@ func TestSetHistoryCoverKeepsPosition(t *testing.T) {
 	h, _ := GetHistory("m1", "P")
 	if h.CoverURL != "https://x/c.jpg" || h.ChapterID != "c3" || h.PageIndex != 7 || h.UpdatedAt != before.UpdatedAt {
 		t.Errorf("entry = %+v, want the cover added and nothing else changed", h)
+	}
+}
+
+func TestDeletedEntryReadAgainElsewhereSurvives(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	resetHistoryForTest()
+	defer resetHistoryForTest()
+	if err := SaveHistory("x", "X", "P", "", "c1", "1", 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteHistory("x", "P"); err != nil {
+		t.Fatal(err)
+	}
+	path, err := historyPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		readAt int64
+		want   int
+	}{{time.Now().Unix() - 60, 0}, {time.Now().Unix() + 60, 1}} {
+		other := []ReadHistory{{MangaID: "x", Provider: "P", ChapterID: "c2", PageIndex: 9, UpdatedAt: c.readAt}}
+		if err := writeJSON(path, other); err != nil {
+			t.Fatal(err)
+		}
+		if err := FlushHistory(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := readHistoryFile(); err != nil || len(got) != c.want {
+			t.Errorf("read at %d: file = %+v, %v; want %d entries", c.readAt, got, err, c.want)
+		}
 	}
 }

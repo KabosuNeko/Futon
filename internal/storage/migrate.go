@@ -1,5 +1,7 @@
 package storage
 
+import "time"
+
 // EntryFix maps a saved entry to its current provider name and IDs. It returns
 // its inputs unchanged for entries that need no migration; chapterID is empty
 // for favorites.
@@ -62,7 +64,7 @@ func migrateHistory(fix EntryFix) error {
 			e.Provider, e.MangaID, e.ChapterID = p, id, ch
 			changed = true
 			if historyKey(id, p) != oldKey {
-				historyDeleted[oldKey] = true // the file still has it under the old key
+				historyDeleted[oldKey] = time.Now().Unix() // the file still has it under the old key
 			}
 		}
 		key := historyKey(e.MangaID, e.Provider)

@@ -90,18 +90,20 @@ func exportAllChaptersCmd(ctx context.Context, mangaID string, provider api.Mang
 		go func() {
 			defer close(updates)
 			progress := batchExportMsg{mangaID: mangaID, total: len(chapters), destDir: mangaDir}
-			// Chapters with the same label (oneshots without number or title)
-			// would otherwise overwrite each other's file.
+			// Chapters with the same file name (oneshots without number or title,
+			// "1/2" and "1-2") would otherwise overwrite each other. macOS file
+			// names ignore case.
+			fileKey := func(label string) string { return strings.ToLower(export.FileStem(mangaTitle, label)) }
 			used := make(map[string]bool, len(chapters))
 			for _, ch := range chapters {
 				if ctx.Err() != nil {
 					break
 				}
 				label := chapterLabel(ch)
-				for n := 2; used[label]; n++ {
+				for n := 2; used[fileKey(label)]; n++ {
 					label = fmt.Sprintf("%s_%d", chapterLabel(ch), n)
 				}
-				used[label] = true
+				used[fileKey(label)] = true
 				_, err := exportChapterCBZ(ctx, provider, ch.ID, mangaTitle, label, mangaDir)
 				if ctx.Err() != nil {
 					break

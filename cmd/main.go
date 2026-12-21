@@ -42,7 +42,9 @@ func main() {
 	_, err := p.Run()
 	// History is written 2s after the last page turn; quitting by kill,
 	// SIGHUP or from another screen must not drop that last page.
-	_ = storage.FlushHistory()
+	if err := storage.FlushHistory(); err != nil {
+		fmt.Fprintf(os.Stderr, "Reading history not saved: %v\n", err)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)

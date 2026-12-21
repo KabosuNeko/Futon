@@ -71,7 +71,7 @@ func TestTruyenQQFilterURLs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, paths := recordPaths(t, truyenqqListBody)
 			p := newTruyenQQProvider(srv.URL)
-			p.domainOnce.Do(func() {})
+			p.resolved = true
 			if _, err := p.Filter(context.Background(), tc.opts); err != nil {
 				t.Fatalf("Filter error: %v", err)
 			}
@@ -85,7 +85,7 @@ func TestTruyenQQFilterURLs(t *testing.T) {
 func TestTruyenQQLatestEmptyIsError(t *testing.T) {
 	srv, _ := recordPaths(t, `<html><body>maintenance</body></html>`)
 	p := newTruyenQQProvider(srv.URL, "")
-	p.domainOnce.Do(func() {})
+	p.resolved = true
 	if _, err := p.FetchLatest(context.Background(), 1); !errors.Is(err, errEmptyList) {
 		t.Fatalf("err = %v, want errEmptyList", err)
 	}
@@ -99,7 +99,7 @@ func TestTruyenQQFilterErrorIsNotMaskedByLatest(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := newTruyenQQProvider(srv.URL, "")
-	p.domainOnce.Do(func() {})
+	p.resolved = true
 	if _, err := p.Filter(context.Background(), FilterOptions{Genre: 1}); err == nil {
 		t.Fatal("Filter error = nil, want the 404 to surface")
 	}
@@ -176,7 +176,7 @@ func TestMangaDexListsFilterByLanguage(t *testing.T) {
 	if _, err := p.Search(ctx, "x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.FetchLatest(ctx, 1); err != nil {
+	if _, err := p.Filter(ctx, FilterOptions{Sort: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.Filter(ctx, FilterOptions{Genre: 1}); err != nil {
