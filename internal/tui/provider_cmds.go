@@ -66,6 +66,7 @@ func filterAllCmd(ctx context.Context, providers []api.MangaProvider, opts api.F
 }
 
 type chaptersLoadedMsg struct {
+	MangaID  string
 	Chapters []models.Chapter
 	Err      error
 }
@@ -77,18 +78,19 @@ func fetchChaptersCmd(p api.MangaProvider, mangaID string) tea.Cmd {
 			chapters[i].Title = api.CleanText(chapters[i].Title)
 			chapters[i].Number = api.CleanText(chapters[i].Number)
 		}
-		return chaptersLoadedMsg{Chapters: chapters, Err: err}
+		return chaptersLoadedMsg{MangaID: mangaID, Chapters: chapters, Err: err}
 	}
 }
 
 type pagesLoadedMsg struct {
-	URLs []string
-	Err  error
+	ChapterID string
+	URLs      []string
+	Err       error
 }
 
 func fetchPagesCmd(p api.MangaProvider, chapterID string) tea.Cmd {
 	return func() tea.Msg {
 		urls, err := p.FetchPages(context.Background(), chapterID)
-		return pagesLoadedMsg{URLs: urls, Err: err}
+		return pagesLoadedMsg{ChapterID: chapterID, URLs: urls, Err: err}
 	}
 }

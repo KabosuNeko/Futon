@@ -96,7 +96,7 @@ func TestHistoryEntryOpensStraightIntoReader(t *testing.T) {
 
 	m := NewChapterListModel("m1", "T", nil)
 	m.resumeChapterID = "c2"
-	updated, cmd := m.Update(chaptersLoadedMsg{Chapters: []models.Chapter{{ID: "c1", Number: "1"}, {ID: "c2", Number: "2"}}})
+	updated, cmd := m.Update(chaptersLoadedMsg{MangaID: "m1", Chapters: []models.Chapter{{ID: "c1", Number: "1"}, {ID: "c2", Number: "2"}}})
 	if cmd == nil {
 		t.Fatal("history resume did not open the reader")
 	}
@@ -112,7 +112,7 @@ func TestHistoryEntryOpensStraightIntoReader(t *testing.T) {
 func TestHistoryResumeFallsBackToListWhenChapterGone(t *testing.T) {
 	m := NewChapterListModel("m1", "T", nil)
 	m.resumeChapterID = "removed"
-	if _, cmd := m.Update(chaptersLoadedMsg{Chapters: []models.Chapter{{ID: "c1"}}}); cmd != nil {
+	if _, cmd := m.Update(chaptersLoadedMsg{MangaID: "m1", Chapters: []models.Chapter{{ID: "c1"}}}); cmd != nil {
 		t.Error("a missing chapter must leave the user on the chapter list")
 	}
 }

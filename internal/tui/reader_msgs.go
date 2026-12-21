@@ -10,6 +10,9 @@ import (
 )
 
 func (m ReaderModel) handleChapterImages(msg pagesLoadedMsg) (ReaderModel, tea.Cmd) {
+	if msg.ChapterID != m.chapterID {
+		return m, nil // late reply for a chapter that is no longer open
+	}
 	if msg.Err != nil {
 		m.step = stepError
 		m.err = msg.Err

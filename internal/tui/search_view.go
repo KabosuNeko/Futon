@@ -66,7 +66,7 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 			MarginTop(1).
 			Width(min(m.width-4, 100))
 		listContent = errStyle.Render(fmt.Sprintf("󰅚 Lỗi: %v", m.err))
-	} else if m.isSearching && len(m.results) == 0 {
+	} else if m.view == viewFeed && m.isSearching && len(m.results) == 0 {
 		msg := " Đang tìm kiếm..."
 		if m.listMode != resultsSearch {
 			msg = "󰑓 Đang nạp danh sách truyện mới..."

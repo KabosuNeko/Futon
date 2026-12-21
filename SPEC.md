@@ -39,7 +39,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **FR-S4**: If one provider fails, results from the other providers are still returned (partial success); errors are joined into a single message with `"; "` and a per-provider warning line shows which sources failed while still displaying successful results.
 - **FR-S5**: If **no source is enabled**, every search action shows the error "Chọn ít nhất một nguồn trong /src".
 - **FR-S6**: Input starting with `/` resets previous results and does not search (reserved for slash commands).
-- **FR-S7**: Stale search results are discarded if the query has changed (stale-response guard).
+- **FR-S7**: Stale search results are discarded if the query has changed (stale-response guard). The same holds for chapter lists and page lists of a manga or chapter that is no longer open. The feed keeps loading behind the other screens and never moves the cursor of another tab.
 - **FR-S8**: Until the first results arrive, searches show the active providers (e.g. "Đang tìm trên MangaDex, TruyenQQ...") and the initial feed shows its loading text; partial results appear as each source completes; after completion a subtle warning lists the failed providers plus a healthy/total source count.
 - **FR-S9**: Provider HTTP calls have a **10s timeout** and retry up to **2 times** on network errors or 5xx responses with incremental backoff.
 - **FR-S10**: The latest feed and filter results are **paged**: moving the cursor onto the last item loads the next page and appends it below (titles already listed are skipped); an empty page ends paging. Search results are not paged.
