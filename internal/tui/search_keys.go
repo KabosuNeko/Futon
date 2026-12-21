@@ -11,45 +11,19 @@ import (
 )
 
 func (m SearchModel) selectCurrentItem() (SearchModel, tea.Cmd, bool) {
-	if m.view == viewFavorites {
-		indices := m.filteredFavIndices()
-		if len(indices) > 0 && m.cursor < len(indices) {
-			fav := m.favorites[indices[m.cursor]]
-			m.resetView(viewFeed)
-			return m, func() tea.Msg {
-				return ViewMangaMsg{MangaID: fav.MangaID, Title: fav.Title, ProviderName: fav.Provider, CoverURL: fav.CoverURL}
-			}, true
-		}
-		return m, nil, true
+	inSaved := m.view == viewFavorites || m.view == viewHistory
+	manga, ok := m.focusedManga()
+	if !ok || m.view == viewFilters {
+		return m, nil, inSaved
 	}
-
+	open := ViewMangaMsg{MangaID: manga.ID, Title: manga.Title, ProviderName: manga.Provider, CoverURL: manga.CoverURL}
 	if m.view == viewHistory {
-		indices := m.filteredHistoryIndices()
-		if len(indices) > 0 && m.cursor < len(indices) {
-			h := m.history[indices[m.cursor]]
-			m.resetView(viewFeed)
-			title := h.MangaTitle
-			if title == "" {
-				title = h.MangaID
-			}
-			return m, func() tea.Msg {
-				return ViewMangaMsg{MangaID: h.MangaID, Title: title, ProviderName: h.Provider, CoverURL: h.CoverURL, ResumeChapterID: h.ChapterID}
-			}, true
-		}
-		return m, nil, true
+		open.ResumeChapterID = m.history[m.filteredHistoryIndices()[m.cursor]].ChapterID
 	}
-
-	if m.view == viewFeed {
-		manga, ok := m.focusedManga()
-		if !ok {
-			return m, nil, false
-		}
-		return m, func() tea.Msg {
-			return ViewMangaMsg{MangaID: manga.ID, Title: manga.Title, ProviderName: manga.Provider, CoverURL: manga.CoverURL}
-		}, true
+	if inSaved {
+		m.resetView(viewFeed)
 	}
-
-	return m, nil, false
+	return m, func() tea.Msg { return open }, true
 }
 
 // resetView switches to tab v and clears the per-tab state (input, filter,

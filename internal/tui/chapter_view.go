@@ -44,74 +44,27 @@ func (m ChapterListModel) buildContent() (string, int) {
 		cleanedTitle = cleanTitle(titleText, m.provider.Name())
 	}
 
-	titleStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("2"))
-
-	var headerParts []string
-	headerParts = append(headerParts, titleStyle.Render("󰈙 "+cleanedTitle))
-	if m.provider != nil && m.provider.Name() != "" {
-		headerParts = append(headerParts, providerBadge(m.provider.Name()))
+	headerNode := titleStyle.Render("󰈙 " + cleanedTitle)
+	if m.provider != nil {
+		headerNode += "  " + providerBadge(m.provider.Name())
 	}
-	headerLine := strings.Join(headerParts, "  ")
-
-	var subHeader string
 	if m.inputBuffer != "" {
-		jumpStyle := lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("3")).
-			Padding(0, 1).
-			Foreground(lipgloss.Color("3")).
-			Bold(true)
-		subHeader = jumpStyle.Render(fmt.Sprintf("󰅂 Nhảy đến Chapter: %s█", m.inputBuffer))
+		jump := noticeStyle.Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("3")).Padding(0, 1).
+			Render(fmt.Sprintf("󰅂 Nhảy đến Chapter: %s█", m.inputBuffer))
+		headerNode = lipgloss.JoinVertical(lipgloss.Center, headerNode, jump)
 	}
 
-	headerElements := []string{headerLine}
-	if subHeader != "" {
-		headerElements = append(headerElements, subHeader)
+	contentLines := []string{
+		accentStyle.Render(fmt.Sprintf("󰋑 Danh sách chapter (%d)", len(m.chapters))),
+		dimStyle.Render(strings.Repeat("─", max(1, boxW-4))),
 	}
-	headerNode := lipgloss.JoinVertical(lipgloss.Center, headerElements...)
-
-	cardHeaderStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("6"))
-
-	dividerStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("8"))
-
-	selectedStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("6")).
-		Bold(true)
-
-	normalStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("7"))
-
-	historyBadgeStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("3")).
-		Italic(true)
-
-	readStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("8"))
-
-	var contentLines []string
-	contentLines = append(contentLines, cardHeaderStyle.Render(fmt.Sprintf("󰋑 Danh sách chapter (%d)", len(m.chapters))))
-	contentLines = append(contentLines, dividerStyle.Render(strings.Repeat("─", max(1, boxW-4))))
 
 	if m.err != nil {
-		errStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("1")).
-			Bold(true)
-		contentLines = append(contentLines, errStyle.Render(fmt.Sprintf("󰅚 Lỗi: %v", m.err)))
+		contentLines = append(contentLines, errorStyle.Bold(true).Render(fmt.Sprintf("󰅚 Lỗi: %v", m.err)))
 	} else if m.loading {
-		loadingStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("3")).
-			Italic(true)
 		contentLines = append(contentLines, loadingStyle.Render(" Đang tải danh sách chapter..."))
 	} else if len(m.chapters) == 0 {
-		emptyStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("8")).
-			Italic(true)
-		contentLines = append(contentLines, emptyStyle.Render("󰅚 Không có chapter nào."))
+		contentLines = append(contentLines, dimStyle.Italic(true).Render("󰅚 Không có chapter nào."))
 	} else {
 		history, hasHistory := m.history, m.history != nil
 		// History keeps only the last chapter read: the ones before it count as read.
@@ -120,11 +73,7 @@ func (m ChapterListModel) buildContent() (string, int) {
 			readBefore = slices.IndexFunc(m.chapters, func(ch models.Chapter) bool { return ch.ID == history.ChapterID })
 		}
 
-		viewportEnd := m.viewportStart + visible
-		if viewportEnd > len(m.chapters) {
-			viewportEnd = len(m.chapters)
-		}
-
+		viewportEnd := min(len(m.chapters), m.viewportStart+visible)
 		maxLineW := boxW - 4
 		for i := m.viewportStart; i < viewportEnd; i++ {
 			ch := m.chapters[i]
@@ -158,42 +107,20 @@ func (m ChapterListModel) buildContent() (string, int) {
 			line := runewidth.Truncate(prefix+label, truncW, "...")
 			switch {
 			case isCursor:
-				line = selectedStyle.Render(line)
+				line = accentStyle.Render(line)
 			case isRead:
-				line = readStyle.Render(line)
+				line = dimStyle.Render(line)
 			default:
-				line = normalStyle.Render(line)
+				line = textStyle.Render(line)
 			}
 			if badge != "" {
-				line += historyBadgeStyle.Render(badge)
+				line += loadingStyle.Render(badge)
 			}
 			contentLines = append(contentLines, line)
 		}
 	}
 
-	innerW := max(1, boxW-4)
-	var paddedLines []string
-	for _, line := range contentLines {
-		lw := runewidth.StringWidth(line)
-		pad := innerW - lw
-		if pad > 0 {
-			line = line + strings.Repeat(" ", pad)
-		}
-		paddedLines = append(paddedLines, line)
-	}
-	for len(paddedLines) < boxH-2 {
-		paddedLines = append(paddedLines, strings.Repeat(" ", innerW))
-	}
-
-	cardContent := lipgloss.JoinVertical(lipgloss.Left, paddedLines...)
-
-	cardBox := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("8")).
-		Padding(0, 1).
-		Width(boxW).
-		Height(boxH).
-		Render(cardContent)
+	cardBox := cardStyle.Width(boxW).Height(boxH).Render(strings.Join(contentLines, "\n"))
 
 	var footer string
 	if m.inputBuffer != "" {
@@ -204,18 +131,8 @@ func (m ChapterListModel) buildContent() (string, int) {
 
 	// Wrap the hints to the card width: the block is centered on its widest
 	// line, so a wider footer shifted the card off narrow terminals.
-	footerNode := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("8")).
-		Width(boxW).
-		Align(lipgloss.Center).
-		Render(footer)
-
-	var elements []string
-	elements = append(elements, headerNode)
-	elements = append(elements, cardBox)
-	elements = append(elements, footerNode)
-
-	content := lipgloss.JoinVertical(lipgloss.Center, elements...)
+	footerNode := dimStyle.Width(boxW).Align(lipgloss.Center).Render(footer)
+	content := lipgloss.JoinVertical(lipgloss.Center, headerNode, cardBox, footerNode)
 
 	contentH := lipgloss.Height(content)
 	topPad := max(0, (h-contentH)/2)
@@ -228,10 +145,7 @@ func (m ChapterListModel) buildContent() (string, int) {
 	}
 
 	if m.flashMsg != "" {
-		flashStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("3")).
-			Bold(true)
-		placed = placed + "\n" + flashStyle.Render(runewidth.Truncate(m.flashMsg, w, "…"))
+		placed = placed + "\n" + noticeStyle.Render(runewidth.Truncate(m.flashMsg, w, "…"))
 	}
 
 	// Same rule as the search screen: a clipped list is worse than a notice.
@@ -246,30 +160,14 @@ func (m *ChapterListModel) jumpToChapter(number string) bool {
 	if q == "" {
 		return false
 	}
-	for i, ch := range m.chapters {
-		if ch.Number == q {
-			m.cursor = i
-			m.adjustViewport()
-			return true
-		}
-	}
-	for i, ch := range m.chapters {
-		if strings.HasPrefix(ch.Number, q) {
-			m.cursor = i
-			m.adjustViewport()
-			return true
-		}
-	}
-	for i, ch := range m.chapters {
-		if strings.Contains(ch.Number, q) {
-			m.cursor = i
-			m.adjustViewport()
-			return true
-		}
-	}
 	lowerQ := strings.ToLower(q)
-	for i, ch := range m.chapters {
-		if strings.Contains(strings.ToLower(ch.Title), lowerQ) {
+	for _, match := range []func(models.Chapter) bool{
+		func(ch models.Chapter) bool { return ch.Number == q },
+		func(ch models.Chapter) bool { return strings.HasPrefix(ch.Number, q) },
+		func(ch models.Chapter) bool { return strings.Contains(ch.Number, q) },
+		func(ch models.Chapter) bool { return strings.Contains(strings.ToLower(ch.Title), lowerQ) },
+	} {
+		if i := slices.IndexFunc(m.chapters, match); i >= 0 {
 			m.cursor = i
 			m.adjustViewport()
 			return true

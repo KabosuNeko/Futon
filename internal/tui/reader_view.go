@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/KabosuNeko/Futon/internal/api"
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 	"github.com/mattn/go-runewidth"
@@ -127,9 +126,7 @@ func (m ReaderModel) frameContent() string {
 			footerRow := max(1, h)
 			footerCol := max(1, (w-runewidth.StringWidth(rawFooter))/2)
 
-			styledFooter := lipgloss.NewStyle().
-				Foreground(lipgloss.Color("8")).
-				Render(rawFooter)
+			styledFooter := dimStyle.Render(rawFooter)
 
 			b.WriteString(fmt.Sprintf("\x1b[%d;%dH", footerRow, footerCol))
 			b.WriteString(styledFooter)
@@ -144,10 +141,7 @@ func (m ReaderModel) frameContent() string {
 			if m.hideFooter {
 				flashRow = max(1, h)
 			}
-			styledFlash := lipgloss.NewStyle().
-				Foreground(lipgloss.Color("3")).
-				Bold(true).
-				Render(flash)
+			styledFlash := noticeStyle.Render(flash)
 			b.WriteString(fmt.Sprintf("\x1b[%d;%dH", flashRow, flashCol))
 			b.WriteString(styledFlash)
 		}

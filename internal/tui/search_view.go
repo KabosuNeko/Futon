@@ -39,21 +39,14 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 
 	tabBar := m.renderTabBar()
 
-	var headerParts []string
-	headerParts = append(headerParts, header, tabBar)
-
+	headerParts := []string{header, tabBar}
 	if line := m.headerNotice(); line != "" {
 		headerParts = append(headerParts, line)
 	}
 
 	headerNode := lipgloss.JoinVertical(lipgloss.Center, headerParts...)
 
-	statusStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("3")).
-		MarginTop(1)
-	subtleStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("8")).
-		MarginTop(1)
+	statusStyle := warnStyle.MarginTop(1)
 
 	var listContent string
 
@@ -63,10 +56,7 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 		// Always reachable: a feed error is often fixed by changing sources.
 		listContent = m.renderSources()
 	} else if m.err != nil {
-		errStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("1")).
-			MarginTop(1).
-			Width(min(m.width-4, 100))
+		errStyle := errorStyle.MarginTop(1).Width(min(m.width-4, 100))
 		listContent = errStyle.Render(fmt.Sprintf("󰅚 Lỗi: %v", m.err))
 	} else if m.view == viewFeed && m.isSearching && len(m.results) == 0 {
 		msg := " Đang tìm kiếm..."
@@ -85,7 +75,7 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 	} else if m.view == viewHistory {
 		listContent = m.renderHistory()
 	} else if len(m.currentQuery) >= 3 && len(m.results) == 0 {
-		listContent = subtleStyle.Render("Không tìm thấy kết quả.")
+		listContent = dimStyle.MarginTop(1).Render("Không tìm thấy kết quả.")
 	} else if len(m.results) > 0 {
 		listContent = m.renderSearchResults()
 	}
@@ -148,7 +138,6 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 
 	key := coverPaintKey{gen: m.coverGen}
 	if isSplit {
-
 		actualListW := listPaneW + 3
 		previewCol := leftCol + actualListW
 
@@ -163,11 +152,7 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 		key.eraseW = max(1, previewInnerW-2)
 
 		if m.currentCover != nil && m.currentCover.EscapeSequence != "" {
-			ts, _ := imgrender.GetTerminalSize()
-			cellW := 8
-			if ts.Cols > 0 && ts.PxW > 0 {
-				cellW = max(1, ts.PxW/ts.Cols)
-			}
+			cellW, _ := imgrender.CellSize()
 			imgCellW := max(1, m.currentCover.WidthPx/cellW)
 			indent := max(1, (previewInnerW-imgCellW)/2)
 			key.draw = true
@@ -187,298 +172,123 @@ func (m SearchModel) renderPreviewPane() string {
 	}
 
 	w := m.previewPaneWidth()
-
-	headerStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("6"))
-
-	dividerStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("8"))
-
-	titleStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("7"))
-
-	metaLabelStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("8"))
-
-	metaValueStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("7"))
-
-	tagStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("6"))
-
-	var contentLines []string
-	contentLines = append(contentLines, headerStyle.Render("󰋼 Chi tiết manga"))
-	contentLines = append(contentLines, dividerStyle.Render(strings.Repeat("─", max(1, w-4))))
+	contentLines := []string{
+		accentStyle.Render("󰋼 Chi tiết manga"),
+		dimStyle.Render(strings.Repeat("─", max(1, w-4))),
+	}
 
 	cleanedTitle := cleanTitle(focused.Title, focused.Provider)
 	if cleanedTitle == "" {
 		cleanedTitle = focused.ID
 	}
-	contentLines = append(contentLines, titleStyle.Render(runewidth.Truncate(cleanedTitle, w-4, "...")))
+	contentLines = append(contentLines, textStyle.Bold(true).Render(runewidth.Truncate(cleanedTitle, w-4, "...")))
 
+	// Every field keeps its row when empty: the cover is painted at a fixed row.
+	var source, author string
 	if focused.Provider != "" {
-		sourceLabel := metaLabelStyle.Render("Nguồn: ")
-		contentLines = append(contentLines, sourceLabel+providerBadge(focused.Provider))
-	} else {
-		contentLines = append(contentLines, "")
+		source = dimStyle.Render("Nguồn: ") + providerBadge(focused.Provider)
 	}
-
 	if focused.Author != "" {
-		authorText := runewidth.Truncate(focused.Author, w-14, "...")
-		contentLines = append(contentLines, metaLabelStyle.Render("Tác giả: ")+metaValueStyle.Render(authorText))
-	} else {
-		contentLines = append(contentLines, "")
+		author = dimStyle.Render("Tác giả: ") + textStyle.Render(runewidth.Truncate(focused.Author, w-14, "..."))
 	}
 
 	var metaParts []string
 	if focused.Year != "" {
-		metaParts = append(metaParts, metaLabelStyle.Render("Năm: ")+metaValueStyle.Render(focused.Year))
+		metaParts = append(metaParts, dimStyle.Render("Năm: ")+textStyle.Render(focused.Year))
 	}
 	if focused.Status != "" {
 		st := focused.Status
-		switch strings.ToLower(st) {
-		case "ongoing", "dang_phat_hanh", "đang tiến hành", "đang phát hành":
+		switch st {
+		case "ongoing":
 			st = "Đang ra"
-		case "completed", "hoan_thanh", "hoàn thành":
+		case "completed":
 			st = "Hoàn thành"
 		case "hiatus":
 			st = "Tạm ngưng"
+		case "cancelled":
+			st = "Đã hủy"
 		}
-		metaParts = append(metaParts, metaLabelStyle.Render("Trạng thái: ")+metaValueStyle.Render(st))
-	}
-	if len(metaParts) > 0 {
-		contentLines = append(contentLines, strings.Join(metaParts, "  ·  "))
-	} else {
-		contentLines = append(contentLines, "")
+		metaParts = append(metaParts, dimStyle.Render("Trạng thái: ")+textStyle.Render(st))
 	}
 
-	if len(focused.Genres) > 0 {
-		var genreBadges []string
-		currLen := 0
-		maxLen := w - 6
-		for _, g := range focused.Genres {
-			badge := "[" + g + "]"
-			badgeW := runewidth.StringWidth(badge) + 1
-			if currLen+badgeW > maxLen && len(genreBadges) > 0 {
-				break
-			}
-			genreBadges = append(genreBadges, tagStyle.Render(badge))
-			currLen += badgeW
+	var genreBadges []string
+	currLen := 0
+	for _, g := range focused.Genres {
+		badge := "[" + g + "]"
+		badgeW := runewidth.StringWidth(badge) + 1
+		if currLen+badgeW > w-6 && len(genreBadges) > 0 {
+			break
 		}
-		if len(genreBadges) > 0 {
-			contentLines = append(contentLines, strings.Join(genreBadges, " "))
-		} else {
-			contentLines = append(contentLines, "")
-		}
-	} else {
-		contentLines = append(contentLines, "")
+		genreBadges = append(genreBadges, accentStyle.Bold(false).Render(badge))
+		currLen += badgeW
 	}
 
-	contentLines = append(contentLines, "")
-	contentLines = append(contentLines, "")
+	contentLines = append(contentLines, source, author,
+		strings.Join(metaParts, "  ·  "), strings.Join(genreBadges, " "), "", "")
 
-	visible := m.listVisibleItems()
-	boxH := visible + 4
-	if boxH < 8 {
-		boxH = 8
-	}
-
-	maxImgRows := boxH - 11
-	if maxImgRows < 2 {
-		maxImgRows = 2
-	}
-
-	imgRows := 0
+	boxH := m.listVisibleItems() + 4
 	if m.coverLoading {
-		loadingStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("3")).
-			Italic(true)
 		contentLines = append(contentLines, loadingStyle.Render("⏳ Đang tải ảnh bìa..."))
 	} else if m.currentCover != nil {
-		ts, _ := imgrender.GetTerminalSize()
-		cellH := 16
-		if ts.Rows > 0 && ts.PxH > 0 {
-			cellH = max(1, ts.PxH/ts.Rows)
-		}
-		imgRows = max(1, m.currentCover.HeightPx/cellH)
-		if imgRows > maxImgRows {
-			imgRows = maxImgRows
-		}
-		rowPlaceholder := strings.Repeat(" ", max(1, w-4))
-		for i := 0; i < imgRows; i++ {
-			contentLines = append(contentLines, rowPlaceholder)
-		}
+		_, cellH := imgrender.CellSize()
+		imgRows := min(max(1, m.currentCover.HeightPx/cellH), max(2, boxH-11))
+		contentLines = append(contentLines, make([]string, imgRows)...)
 	} else if focused.CoverURL == "" {
-		contentLines = append(contentLines, metaLabelStyle.Render("󰋩 (Không có ảnh bìa)"))
+		contentLines = append(contentLines, dimStyle.Render("󰋩 (Không có ảnh bìa)"))
 	} else {
-		contentLines = append(contentLines, metaLabelStyle.Render("󰋩 (Chưa tải ảnh bìa)"))
+		contentLines = append(contentLines, dimStyle.Render("󰋩 (Chưa tải ảnh bìa)"))
 	}
 
-	innerW := max(1, w-4)
-	var paddedLines []string
-	for _, line := range contentLines {
-		lw := runewidth.StringWidth(line)
-		pad := innerW - lw
-		if pad > 0 {
-			line = line + strings.Repeat(" ", pad)
-		}
-		paddedLines = append(paddedLines, line)
-	}
-	for len(paddedLines) < boxH-2 {
-		paddedLines = append(paddedLines, strings.Repeat(" ", innerW))
-	}
+	return cardStyle.Width(w).Height(boxH).Render(strings.Join(contentLines, "\n"))
+}
 
-	previewContent := lipgloss.JoinVertical(lipgloss.Left, paddedLines...)
-
-	boxStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("8")).
-		Padding(0, 1).
-		Width(w).
-		Height(boxH)
-
-	return boxStyle.Render(previewContent)
+var providerColors = map[string]string{
+	"MangaDex":      "3",
+	"CuuTruyen":     "2",
+	"TruyenQQ":      "6",
+	"BaoTangTruyen": "4",
 }
 
 func providerBadge(provider string) string {
-	if provider == "" {
-		return ""
-	}
-	var color string
-	p := strings.ToLower(provider)
-	switch {
-	case strings.Contains(p, "mangadex"):
-		color = "3"
-	case strings.Contains(p, "cuutruyen"):
-		color = "2"
-	case strings.Contains(p, "truyenqq"):
-		color = "6"
-	case strings.Contains(p, "baotang"):
-		color = "4"
-	default:
+	color, ok := providerColors[provider]
+	if !ok {
 		color = "7"
 	}
-	tagStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color(color))
-	return tagStyle.Render("[" + provider + "]")
+	return lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(color)).Render("[" + provider + "]")
 }
 
+// renderList draws a list: a bordered card on wide screens, else a bare title
+// and rows.
 func (m SearchModel) renderList(title, emptyMsg string, items []string, cursor int) string {
 	w := m.listPaneWidth()
-	isSplit := m.listIsCard()
-
 	visible := m.listVisibleItems()
-	viewportEnd := m.viewportStart + visible
-	if viewportEnd > len(items) {
-		viewportEnd = len(items)
-	}
-
-	if !isSplit {
-		if len(items) == 0 && emptyMsg != "" {
-			emptyStyle := lipgloss.NewStyle().
-				Foreground(lipgloss.Color("8")).
-				MarginTop(1)
-			return emptyStyle.Render(emptyMsg)
+	isCard := m.listIsCard()
+	frame := func(content string) string {
+		if !isCard {
+			return content
 		}
-		titleStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("2")).
-			MarginTop(1).
-			Bold(true).
-			Render(title)
-		normalStyle := lipgloss.NewStyle().MarginTop(0)
-		selectedStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("6")).
-			Bold(true).
-			MarginTop(0)
-		lines := []string{titleStyle}
-		for i := m.viewportStart; i < viewportEnd; i++ {
-			prefix := "  "
-			style := normalStyle
-			if i == cursor {
-				prefix = "> "
-				style = selectedStyle
-			}
-			itemText := runewidth.Truncate(items[i], w-4, "...")
-			lines = append(lines, style.Render(prefix+itemText))
-		}
-		return lipgloss.JoinVertical(lipgloss.Left, lines...)
-	}
-
-	boxH := visible + 4
-	if boxH < 8 {
-		boxH = 8
-	}
-	maxBoxH := m.height - 9 // header, tabs, footer and spacing
-	if boxH > maxBoxH {
-		boxH = maxBoxH
+		return cardStyle.Width(w).Height(visible + 4).Render(content)
 	}
 
 	if len(items) == 0 && emptyMsg != "" {
-		emptyStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("8")).
-			MarginTop(1)
-		cardStyle := lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("8")).
-			Padding(0, 1).
-			Width(w).
-			Height(boxH)
-		return cardStyle.Render(emptyStyle.Render(emptyMsg))
+		return frame(dimStyle.MarginTop(1).Render(emptyMsg))
 	}
 
-	titleStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("2")).
-		Bold(true)
-
-	dividerStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("8"))
-
-	normalStyle := lipgloss.NewStyle()
-
-	selectedStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("6")).
-		Bold(true)
-
-	maxItemW := w - 6
-	if maxItemW < 20 {
-		maxItemW = 20
+	itemW := w - 4
+	lines := []string{titleStyle.MarginTop(1).Render(title)}
+	if isCard {
+		itemW = max(20, w-6)
+		lines = []string{titleStyle.Render(title), dimStyle.Render(strings.Repeat("─", max(1, w-4)))}
 	}
-
-	var lines []string
-	lines = append(lines, titleStyle.Render(title))
-	lines = append(lines, dividerStyle.Render(strings.Repeat("─", max(1, w-4))))
-
-	for i := m.viewportStart; i < viewportEnd; i++ {
-		prefix := "  "
-		style := normalStyle
+	for i := m.viewportStart; i < min(len(items), m.viewportStart+visible); i++ {
+		text := runewidth.Truncate(items[i], itemW, "...")
 		if i == cursor {
-			prefix = "> "
-			style = selectedStyle
+			lines = append(lines, accentStyle.Render("> "+text))
+		} else {
+			lines = append(lines, "  "+text)
 		}
-		itemText := runewidth.Truncate(items[i], maxItemW, "...")
-		padLen := maxItemW - runewidth.StringWidth(itemText)
-		if padLen > 0 && i == cursor {
-			itemText = itemText + strings.Repeat(" ", padLen)
-		}
-		lines = append(lines, style.Render(prefix+itemText))
 	}
-
-	renderedCount := viewportEnd - m.viewportStart
-	for i := renderedCount; i < visible; i++ {
-		lines = append(lines, "")
-	}
-
-	listCard := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("8")).
-		Padding(0, 1).
-		Width(w).
-		Height(boxH)
-
-	return listCard.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
+	return frame(lipgloss.JoinVertical(lipgloss.Left, lines...))
 }
 
 func (m SearchModel) renderSources() string {
@@ -511,34 +321,17 @@ func cleanTitle(title, provider string) string {
 }
 
 func (m SearchModel) renderFilterModal() string {
-	boxStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("4")).
-		Padding(1, 2)
-
-	titleStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("4")).
-		Bold(true)
-
-	activeStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("2")).
-		Bold(true)
-
-	dimStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("8"))
-
-	cursorStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("6")).
-		Bold(true)
+	blue := lipgloss.Color("4")
+	boxStyle := cardStyle.BorderForeground(blue).Padding(1, 2)
 
 	var b strings.Builder
-	b.WriteString(titleStyle.Render("󰈲 BỘ LỌC TÌM KIẾM"))
+	b.WriteString(titleStyle.Foreground(blue).Render("󰈲 BỘ LỌC TÌM KIẾM"))
 	b.WriteString("\n\n")
 
 	filterRow := func(row int, label, value string) string {
 		line := label + "< " + value + " >"
 		if m.filterCursor == row {
-			return cursorStyle.Render("► ") + activeStyle.Render(line)
+			return accentStyle.Render("► ") + titleStyle.Render(line)
 		}
 		return "   " + line
 	}
@@ -553,10 +346,10 @@ func (m SearchModel) renderFilterModal() string {
 	btnApply := "[ Áp dụng (Enter) ]"
 	btnReset := "[ Đặt lại (Reset) ]"
 	if m.filterCursor == filterRowApply {
-		btnApply = activeStyle.Render("[ Áp dụng (Enter) ]")
+		btnApply = titleStyle.Render(btnApply)
 	}
 	if m.filterCursor == filterRowReset {
-		btnReset = activeStyle.Render("[ Đặt lại (Reset) ]")
+		btnReset = titleStyle.Render(btnReset)
 	}
 	b.WriteString(fmt.Sprintf("  %s    %s\n\n", btnApply, btnReset))
 
@@ -589,8 +382,7 @@ func (m SearchModel) renderSearchResults() string {
 	if m.loadingMore {
 		title += " đang tải thêm..."
 	}
-	res := m.renderList(title, "", items, m.cursor)
-	return res
+	return m.renderList(title, "", items, m.cursor)
 }
 
 func (m SearchModel) renderFavorites() string {
@@ -615,8 +407,7 @@ func (m SearchModel) renderFavorites() string {
 	if len(indices) > 0 {
 		title = fmt.Sprintf(" Truyện Yêu Thích (%d/%d):", m.cursor+1, len(indices))
 	}
-	res := m.renderList(title, emptyMsg, items, m.cursor)
-	return res
+	return m.renderList(title, emptyMsg, items, m.cursor)
 }
 
 func (m SearchModel) renderHistory() string {
@@ -640,19 +431,12 @@ func (m SearchModel) renderHistory() string {
 	if len(indices) > 0 {
 		title = fmt.Sprintf(" Lịch Sử Đọc (%d/%d):", m.cursor+1, len(indices))
 	}
-	res := m.renderList(title, emptyMsg, items, m.cursor)
-	return res
+	return m.renderList(title, emptyMsg, items, m.cursor)
 }
 
 func (m SearchModel) renderFooter() string {
 	pill := func(key, desc string) string {
-		kStyle := lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("6"))
-		dStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("8")).
-			PaddingRight(1)
-		return "[" + kStyle.Render(key) + "] " + dStyle.Render(desc)
+		return "[" + accentStyle.Render(key) + "] " + dimStyle.PaddingRight(1).Render(desc)
 	}
 
 	switch m.view {
@@ -671,16 +455,7 @@ func (m SearchModel) renderFooter() string {
 			pill("esc", "Quay lại"),
 			pill("^c", "Thoát"),
 		)
-	case viewFavorites:
-		return wrapItems(m.width, "",
-			pill("enter", "Mở đọc"),
-			pill("↑/↓", "Chọn"),
-			pill("tab", "Chuyển tab"),
-			pill("^d", "Xóa"),
-			pill("esc", "Quay lại"),
-			pill("^c", "Thoát"),
-		)
-	case viewHistory:
+	case viewFavorites, viewHistory:
 		return wrapItems(m.width, "",
 			pill("enter", "Mở đọc"),
 			pill("↑/↓", "Chọn"),
@@ -749,25 +524,13 @@ func wrapItems(width int, sep string, items ...string) string {
 
 // renderTabBar draws the tabs, wrapped to the terminal width.
 func (m SearchModel) renderTabBar() string {
-	tabFeed := "[󰑓 Mới cập nhật]"
-	tabFav := "[ Yêu thích]"
-	tabHis := "[ Lịch sử]"
-	tabSrc := "[󰖟 Nguồn]"
-	tabFlt := "[󰈲 Bộ lọc]"
-
-	activeTabStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Bold(true)
-	inactiveTabStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-
 	// Same order as the searchView constants.
-	tabLabels := []string{tabFeed, tabFav, tabHis, tabSrc, tabFlt}
-	activeTab := int(m.view)
-
-	tabs := make([]string, len(tabLabels))
-	for i, label := range tabLabels {
-		if i == activeTab {
-			tabs[i] = activeTabStyle.Render(label)
+	tabs := []string{"[󰑓 Mới cập nhật]", "[ Yêu thích]", "[ Lịch sử]", "[󰖟 Nguồn]", "[󰈲 Bộ lọc]"}
+	for i, label := range tabs {
+		if i == int(m.view) {
+			tabs[i] = accentStyle.Render(label)
 		} else {
-			tabs[i] = inactiveTabStyle.Render(label)
+			tabs[i] = dimStyle.Render(label)
 		}
 	}
 	return wrapItems(m.width, " ", tabs...)
@@ -777,20 +540,15 @@ func (m SearchModel) renderTabBar() string {
 // about failed sources ("" when there is none).
 func (m SearchModel) headerNotice() string {
 	if m.systemMsg != "" {
-		sysStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("6")).
-			MarginTop(1).
-			Width(min(m.width, lipgloss.Width(m.systemMsg)))
+		sysStyle := accentStyle.Bold(false).MarginTop(1).Width(min(m.width, lipgloss.Width(m.systemMsg)))
 		return sysStyle.Render(m.systemMsg)
-	} else if len(m.providerErrors) > 0 && !m.isSearching && (m.view == viewFeed || m.view == viewFilters) && m.err == nil && len(m.results) > 0 {
-		warnStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("3")).
-			MarginTop(1)
+	}
+	if len(m.providerErrors) > 0 && !m.isSearching && (m.view == viewFeed || m.view == viewFilters) && m.err == nil && len(m.results) > 0 {
 		failed := slices.Sorted(maps.Keys(m.providerErrors))
 		total := len(m.providerCounts)
 		ok := total - len(failed)
 		wmsg := fmt.Sprintf("󰀦 %s lỗi (%d/%d nguồn)", strings.Join(failed, ", "), ok, total)
-		return warnStyle.Render(wmsg)
+		return warnStyle.MarginTop(1).Render(wmsg)
 	}
 	return ""
 }
