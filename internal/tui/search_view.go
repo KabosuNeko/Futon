@@ -30,12 +30,7 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 		return "Loading...", searchLayout{}
 	}
 
-	boxStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(boxColor(m.input.Value())).
-		Padding(0, 1)
-
-	header := boxStyle.Render(m.input.View())
+	header := cardStyle.BorderForeground(boxColor(m.input.Value())).Render(m.input.View())
 
 	tabBar := m.renderTabBar()
 
@@ -118,10 +113,7 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 	}
 
 	if m.flashMsg != "" {
-		flashStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("226")).
-			Bold(true)
-		placed = placed + "\n" + flashStyle.Render(runewidth.Truncate(m.flashMsg, m.width, "…"))
+		placed = placed + "\n" + noticeStyle.Render(runewidth.Truncate(m.flashMsg, m.width, "…"))
 	}
 
 	// The input box and the filter modal have fixed sizes, and wrapped tabs
