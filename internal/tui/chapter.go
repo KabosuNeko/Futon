@@ -242,6 +242,9 @@ func (m ChapterListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case chaptersLoadedMsg:
+		if msg.MangaID != m.mangaID {
+			return m, nil // late reply for a manga that is no longer open
+		}
 		m.loading = false
 		if msg.Err != nil {
 			m.err = msg.Err

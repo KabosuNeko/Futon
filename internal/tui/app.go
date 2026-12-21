@@ -202,6 +202,15 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.reader.Init()
 
+	case resultsMsg, coverDebounceMsg, coverRenderedMsg, coverFoundMsg:
+		// The feed keeps loading behind the other screens. update, unlike
+		// Update, paints nothing over them.
+		if m.state != stateSearch {
+			var cmd tea.Cmd
+			m.search, cmd = m.search.update(msg)
+			return m, cmd
+		}
+
 	case batchExportMsg:
 		// Export progress belongs to the chapter list even while reading.
 		cm, cmd := m.chapter.Update(msg)

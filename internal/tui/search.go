@@ -261,18 +261,19 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 		m.providerCounts = msg.ProviderCounts
 		m.providerErrors = msg.ProviderErrors
 		appending := m.loadingMore
+		// Results can finish while another tab shows its own cursor and error.
+		onFeed := m.view == viewFeed || m.view == viewFilters
 
 		if msg.Stream != nil {
 			next := searchRequestCmd(msg.RequestID, msg.Stream.Next())
 			if len(msg.Manga) == 0 {
 				return m, next
 			}
+			// Snapshots only grow, and the request already reset the cursor.
 			m.results = m.mergeResults(msg.Manga)
-			if !appending {
-				m.cursor = 0
-				m.viewportStart = 0
+			if onFeed {
+				m.err = nil
 			}
-			m.err = nil
 			return m, tea.Batch(next, m.updateFocusedCover())
 		}
 
@@ -296,6 +297,9 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 		}
 		if len(msg.Manga) == 0 && msg.Err != nil {
 			m.results = nil
+			if !onFeed {
+				return m, nil
+			}
 			m.err = msg.Err
 			m.setCover(nil)
 			m.currentCoverID = ""
@@ -303,9 +307,9 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			return m, nil
 		}
 		m.results = msg.Manga
-		m.cursor = 0
-		m.viewportStart = 0
-		m.err = nil
+		if onFeed {
+			m.err = nil
+		}
 		return m, m.updateFocusedCover()
 
 	case coverFoundMsg:
