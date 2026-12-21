@@ -12,11 +12,9 @@ import (
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 )
 
-// coverPaintDelay lets the renderer flush the view that reserves the preview
-// area before the cover is drawn. Raw output is flushed before the renderer's
-// diff within a tick, so an immediate draw can land before the reserving pane
-// (and a resize forces a full renderer erase that would wipe it). Deferring one
-// frame puts the draw strictly after the render.
+// coverPaintDelay lets the renderer draw the view that reserves the preview
+// area before the cover is drawn on it: a tea.Raw may be written before or
+// after the view of the same update, and a resize erases the whole screen.
 const coverPaintDelay = 30 * time.Millisecond
 
 type coverPaintMsg struct{ key coverPaintKey }
@@ -202,8 +200,8 @@ func sameCoverArea(a, b coverPaintKey) bool {
 		a.eraseCol == b.eraseCol && a.eraseW == b.eraseW
 }
 
-// coverSequence mirrors the sequences the pre-v2 View appended for the preview
-// cover, including the save/restore cursor wrapper.
+// coverSequence erases the preview area and draws the cover on it, leaving the
+// cursor where it was.
 func (m SearchModel) coverSequence(key coverPaintKey) string {
 	const deleteAll = "\x1b_Ga=d,d=A,q=2\x1b\\\x1b_Ga=d,d=a,q=2\x1b\\"
 	if !key.isSplit {

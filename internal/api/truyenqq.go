@@ -17,7 +17,7 @@ import (
 const (
 	truyenqqPrimaryURL = "https://truyenqqko.com"
 	// truyenqqFallbackURL is TruyenGG, a mirror serving the same catalog
-	// under the same paths (it used to be listed as a separate source).
+	// under the same paths.
 	truyenqqFallbackURL = "https://truyenggvn.com"
 )
 
@@ -46,8 +46,8 @@ func newTruyenQQProvider(baseURL string, fallbacks ...string) *TruyenQQProvider 
 	}
 }
 
-// resolveDomain picks a reachable mirror on first use. Probing in the
-// constructor blocked startup (and tests) on network calls with no timeout.
+// resolveDomain picks a reachable mirror on first use, so that starting the
+// app does not wait for the network.
 func (p *TruyenQQProvider) resolveDomain() {
 	p.domainOnce.Do(func() {
 		domains := append([]string{p.baseURL}, p.fallbacks...)
@@ -59,9 +59,9 @@ func (p *TruyenQQProvider) resolveDomain() {
 	})
 }
 
-// probeTimeout bounds each mirror probe: offline, the old 10s per mirror
-// stalled the first TruyenQQ request for 20s. The probe deliberately ignores
-// the caller's context: a cancelled search must not settle the mirror choice.
+// probeTimeout bounds each mirror probe, so being offline does not stall the
+// first TruyenQQ request for long. The probe deliberately ignores the caller's
+// context: a cancelled search must not settle the mirror choice.
 const probeTimeout = 3 * time.Second
 
 func (p *TruyenQQProvider) tryDomain(domain string) bool {
@@ -112,11 +112,9 @@ func (p *TruyenQQProvider) Search(ctx context.Context, keyword string) ([]models
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
+	doc, err := parseDoc(resp)
 	if err != nil {
-		return nil, fmt.Errorf("parse HTML: %w", err)
+		return nil, err
 	}
 
 	mangas := make([]models.Manga, 0)
@@ -222,11 +220,9 @@ func (p *TruyenQQProvider) fetchList(ctx context.Context, endpoint string) ([]mo
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
+	doc, err := parseDoc(resp)
 	if err != nil {
-		return nil, fmt.Errorf("parse HTML: %w", err)
+		return nil, err
 	}
 	return parseTruyenQQList(doc), nil
 }
@@ -286,17 +282,9 @@ func (p *TruyenQQProvider) Filter(ctx context.Context, opts FilterOptions) ([]mo
 
 func (p *TruyenQQProvider) FetchChapters(ctx context.Context, mangaURL string) ([]models.Chapter, error) {
 	p.resolveDomain()
-	endpoint := resolveURL(p.baseURL, mangaURL)
-
-	resp, err := httpGet(ctx, p.httpClient, endpoint, browserUserAgent)
+	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.baseURL, mangaURL))
 	if err != nil {
 		return nil, err
-	}
-	defer resp.Body.Close()
-
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("parse HTML: %w", err)
 	}
 
 	chapters := make([]models.Chapter, 0)
@@ -318,41 +306,19 @@ func (p *TruyenQQProvider) FetchChapters(ctx context.Context, mangaURL string) (
 
 func (p *TruyenQQProvider) lookupCover(ctx context.Context, mangaID string) (string, error) {
 	p.resolveDomain()
-	resp, err := httpGet(ctx, p.httpClient, resolveURL(p.baseURL, mangaID), browserUserAgent)
+	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.baseURL, mangaID))
 	if err != nil {
 		return "", err
-	}
-	defer resp.Body.Close()
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return "", fmt.Errorf("parse HTML: %w", err)
 	}
 	return pageCover(doc, ""), nil
 }
 
 func (p *TruyenQQProvider) FetchPages(ctx context.Context, chapterID string) ([]string, error) {
 	p.resolveDomain()
-	endpoint := resolveURL(p.baseURL, chapterID)
-
-	resp, err := httpGet(ctx, p.httpClient, endpoint, browserUserAgent)
+	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.baseURL, chapterID))
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
 
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("parse HTML: %w", err)
-	}
-
-	urls := make([]string, 0)
-	doc.Find(".page-chapter img").Each(func(i int, s *goquery.Selection) {
-		src, ok := imageSrc(s)
-		if !ok || src == "" {
-			return
-		}
-		urls = append(urls, src)
-	})
-
-	return urls, nil
+	return imageSrcs(doc.Find(".page-chapter img")), nil
 }

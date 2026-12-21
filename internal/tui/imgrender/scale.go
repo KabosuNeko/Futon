@@ -36,32 +36,10 @@ func decodeAndScaleInBox(imgData []byte, targetCols, targetRows int) (image.Imag
 		return nil, err
 	}
 
-	bounds := img.Bounds()
-	if bounds.Dx() <= 0 || bounds.Dy() <= 0 {
-		return img, nil
-	}
-
-	ts, err := GetTerminalSize()
-	if err != nil {
-		ts = TerminalSize{Cols: 80, Rows: 24, PxW: 80 * 8, PxH: 24 * 16}
-	}
-	return scaleImageInBox(img, ts, targetCols, targetRows), nil
+	return scaleImageInBox(img, currentTerminal(), targetCols, targetRows), nil
 }
 
 func scaleImageInBox(img image.Image, ts TerminalSize, targetCols, targetRows int) image.Image {
-	if ts.Cols <= 0 {
-		ts.Cols = 80
-	}
-	if ts.Rows <= 0 {
-		ts.Rows = 24
-	}
-	if ts.PxW <= 0 {
-		ts.PxW = ts.Cols * 8
-	}
-	if ts.PxH <= 0 {
-		ts.PxH = ts.Rows * 16
-	}
-
 	if targetCols <= 0 {
 		targetCols = ts.Cols
 	}
@@ -100,22 +78,25 @@ func scaleImageInBox(img image.Image, ts TerminalSize, targetCols, targetRows in
 	return dst
 }
 
-// cellPixels returns the pixel size of one terminal cell (8×16 if unknown).
 func cellPixels(ts TerminalSize) (w, h int) {
-	w, h = 8, 16
-	if ts.Cols > 0 && ts.PxW > 0 {
-		w = max(1, ts.PxW/ts.Cols)
-	}
-	if ts.Rows > 0 && ts.PxH > 0 {
-		h = max(1, ts.PxH/ts.Rows)
-	}
-	return w, h
+	return max(1, ts.PxW/ts.Cols), max(1, ts.PxH/ts.Rows)
 }
 
+// CellSize returns the pixel size of one terminal cell.
+func CellSize() (w, h int) { return cellPixels(currentTerminal()) }
+
+// currentTerminal is the terminal size with nothing left unknown: 80x24 cells
+// of 8x16 pixels where the terminal does not say.
 func currentTerminal() TerminalSize {
 	ts, err := GetTerminalSize()
 	if err != nil || ts.Cols <= 0 || ts.Rows <= 0 {
-		return TerminalSize{Cols: 80, Rows: 24, PxW: 80 * 8, PxH: 24 * 16}
+		ts = TerminalSize{Cols: 80, Rows: 24}
+	}
+	if ts.PxW <= 0 {
+		ts.PxW = ts.Cols * 8
+	}
+	if ts.PxH <= 0 {
+		ts.PxH = ts.Rows * 16
 	}
 	return ts
 }
@@ -155,7 +136,7 @@ func scaleToWidth(img image.Image, ts TerminalSize, cols int) image.Image {
 // [top, top+rows). top is clamped so the window never runs past the bottom.
 // It returns the window, the clamped top, and the page height in rows.
 func Window(img image.Image, top, rows int) (win image.Image, clampedTop, totalRows int) {
-	_, cellH := cellPixels(currentTerminal())
+	_, cellH := CellSize()
 	return window(img, top, rows, cellH)
 }
 

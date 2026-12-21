@@ -29,8 +29,6 @@ type (
 	}
 )
 
-const defaultImageUserAgent = "Futon-App/1.0"
-
 // imageClient bounds image downloads; a stalled CDN must not hang a reader
 // page or an export.
 var imageClient = &http.Client{Timeout: 15 * time.Second}
@@ -47,17 +45,6 @@ const maxImageBytes = 32 << 20
 
 // maxConcurrentPageDownloads bounds parallel page downloads for one chapter.
 const maxConcurrentPageDownloads = 4
-
-// pageReferer returns the Referer for chapterID's page images ("" if none).
-func pageRefererFor(p MangaProvider, chapterID string) string {
-	if r, ok := p.(pageReferrer); ok {
-		return r.pageReferer(chapterID)
-	}
-	if strings.HasPrefix(chapterID, "http://") || strings.HasPrefix(chapterID, "https://") {
-		return chapterID
-	}
-	return ""
-}
 
 // FetchCover downloads a cover image with the provider's cover headers.
 func FetchCover(ctx context.Context, p MangaProvider, coverURL string) ([]byte, error) {
@@ -93,13 +80,13 @@ func LookupCover(ctx context.Context, p MangaProvider, mangaID string) (string, 
 // DownloadPage fetches one page image of chapterID with the headers the
 // provider's CDN expects, retrying transient failures. p may be nil.
 func DownloadPage(ctx context.Context, p MangaProvider, chapterID, imageURL string) ([]byte, error) {
-	userAgent := defaultImageUserAgent
+	userAgent := defaultUserAgent
 	if a, ok := p.(imageAgent); ok {
 		userAgent = a.imageUserAgent()
 	}
 	referer := ""
-	if p != nil {
-		referer = pageRefererFor(p, chapterID)
+	if r, ok := p.(pageReferrer); ok {
+		referer = r.pageReferer(chapterID)
 	}
 
 	var lastErr error

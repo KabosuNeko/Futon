@@ -97,7 +97,7 @@ func TestTruyenQQPageRefererUsesCurrentMirror(t *testing.T) {
 	p := NewTruyenQQProvider()
 	p.baseURL = "https://mirror.example"
 	p.domainOnce.Do(func() {})
-	if got := pageRefererFor(p, "/truyen-tranh/x-chap-1"); got != "https://mirror.example/truyen-tranh/x-chap-1" {
+	if got := p.pageReferer("/truyen-tranh/x-chap-1"); got != "https://mirror.example/truyen-tranh/x-chap-1" {
 		t.Errorf("PageReferer = %q", got)
 	}
 }
