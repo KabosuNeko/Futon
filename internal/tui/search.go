@@ -249,7 +249,8 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 		return m, nil
 
 	case searchTriggerMsg:
-		if msg.query == m.currentQuery && len(strings.TrimSpace(msg.query)) >= 3 {
+		// A request in flight means enter already started this search.
+		if msg.query == m.currentQuery && len(strings.TrimSpace(msg.query)) >= 3 && m.cancelRequest == nil {
 			return m, m.requestResults(resultsSearch, 1, false)
 		}
 		return m, nil
@@ -398,6 +399,10 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			return m, tea.Batch(cmd, m.updateFocusedCover())
 		}
 
+		if trimmed == strings.TrimSpace(oldVal) && len(m.results) > 0 {
+			return m, cmd // only spaces changed
+		}
+
 		// Any change makes in-flight results belong to an older request.
 		m.cancelInFlight()
 		m.pendingSeq++
@@ -418,6 +423,9 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			m.isSearching = true
 			m.searchingProviders = m.activeProviderNames()
 			return m, tea.Batch(cmd, debounceSearch(trimmed, 300*time.Millisecond))
+		}
+		if trimmed == "" {
+			return m, tea.Batch(cmd, m.reloadEmptyFeed())
 		}
 	}
 

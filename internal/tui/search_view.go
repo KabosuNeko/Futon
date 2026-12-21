@@ -547,7 +547,7 @@ func (m SearchModel) headerNotice() string {
 		failed := slices.Sorted(maps.Keys(m.providerErrors))
 		total := len(m.providerCounts)
 		ok := total - len(failed)
-		wmsg := fmt.Sprintf("󰀦 %s lỗi (%d/%d nguồn)", strings.Join(failed, ", "), ok, total)
+		wmsg := runewidth.Truncate(fmt.Sprintf("󰀦 %s lỗi (%d/%d nguồn)", strings.Join(failed, ", "), ok, total), m.width, "…")
 		return warnStyle.MarginTop(1).Render(wmsg)
 	}
 	return ""
