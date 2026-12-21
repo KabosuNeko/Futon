@@ -154,6 +154,10 @@ func fetchImage(ctx context.Context, rawURL, userAgent, referer string) (data []
 	if len(data) == 0 {
 		return nil, true, fmt.Errorf("ảnh rỗng")
 	}
+	// Bot checks and CDN error pages can answer 200 with HTML or JSON.
+	if strings.HasPrefix(http.DetectContentType(data), "text/") {
+		return nil, false, fmt.Errorf("máy chủ không trả về ảnh")
+	}
 	return data, false, nil
 }
 
