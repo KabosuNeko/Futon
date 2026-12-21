@@ -47,6 +47,7 @@ func TestNewScreensGetKnownTerminalSize(t *testing.T) {
 
 func TestRemovedSourceIsReportedNotRemapped(t *testing.T) {
 	app := NewAppModel("dev")
+	app.search.results = []models.Manga{{ID: "1"}} // an empty feed would reload here
 	updated, cmd := app.Update(ViewMangaMsg{MangaID: "one-piece", Title: "One Piece", ProviderName: "OTruyen"})
 	app = updated.(AppModel)
 	if app.state != stateSearch || cmd != nil {

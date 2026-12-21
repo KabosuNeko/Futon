@@ -76,6 +76,16 @@ func (m *SearchModel) requestResults(mode resultMode, page int, appendResults bo
 	return m.newSearchCmd(cmd)
 }
 
+// reloadEmptyFeed loads the latest list when the feed has nothing to show:
+// typing a slash command clears it, and opening a favorite returns to it.
+func (m *SearchModel) reloadEmptyFeed() tea.Cmd {
+	if m.view != viewFeed || len(m.results) > 0 || m.isSearching {
+		return nil
+	}
+	m.currentQuery = ""
+	return m.requestResults(resultsLatest, 1, false)
+}
+
 // cancelInFlight aborts the current result request, if any.
 func (m *SearchModel) cancelInFlight() {
 	if m.cancelRequest != nil {

@@ -50,7 +50,7 @@ VERSION=$(curl -sL "https://api.github.com/repos/$REPO/releases/latest" \
   | grep '"tag_name"' \
   | head -1 \
   | sed 's/.*"tag_name": "\(.*\)".*/\1/' \
-  | sed 's/^v//')
+  | sed 's/^v//') || true # an API error is reported below
 
 if [ -z "$VERSION" ]; then
   echo "Failed to determine latest version. Aborting."

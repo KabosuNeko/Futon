@@ -411,10 +411,14 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 		}
 
 		m.currentQuery = trimmed
+		// Old results must not stay under enter while the new query waits.
+		m.resetSearchResults()
 		if len(trimmed) >= 3 {
+			m.listMode = resultsSearch
+			m.isSearching = true
+			m.searchingProviders = m.activeProviderNames()
 			return m, tea.Batch(cmd, debounceSearch(trimmed, 300*time.Millisecond))
 		}
-		m.resetSearchResults()
 	}
 
 	return m, cmd

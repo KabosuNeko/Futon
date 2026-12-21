@@ -36,7 +36,7 @@ func TestCtrlCInReaderFlushesHistory(t *testing.T) {
 	m := NewAppModel("dev")
 	m.state = stateReader
 	m.reader = NewReaderModel(mangaID, "Title", "c1", "1", []string{"c1", "c2"}, 0, -1, nil)
-	m.reader.currentIdx = 3
+	m.reader.currentIdx, m.reader.total = 3, 5
 
 	model, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if cmd == nil {
@@ -75,7 +75,7 @@ func TestReaderKeysCtrlCFlushesHistory(t *testing.T) {
 	const mangaID = "quit-flush-test-2"
 
 	m := NewReaderModel(mangaID, "Title", "c1", "1", []string{"c1", "c2"}, 0, -1, nil)
-	m.currentIdx = 2
+	m.currentIdx, m.total = 2, 5
 
 	model, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if cmd == nil {

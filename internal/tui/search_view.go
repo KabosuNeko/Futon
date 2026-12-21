@@ -3,7 +3,9 @@ package tui
 import (
 	"fmt"
 	"image/color"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -129,7 +131,7 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 		flashStyle := lipgloss.NewStyle().
 			Foreground(lipgloss.Color("226")).
 			Bold(true)
-		placed = placed + "\n" + flashStyle.Render(m.flashMsg)
+		placed = placed + "\n" + flashStyle.Render(runewidth.Truncate(m.flashMsg, m.width, "…"))
 	}
 
 	// The input box and the filter modal have fixed sizes, and wrapped tabs
@@ -777,20 +779,15 @@ func (m SearchModel) headerNotice() string {
 	if m.systemMsg != "" {
 		sysStyle := lipgloss.NewStyle().
 			Foreground(lipgloss.Color("6")).
-			MarginTop(1)
+			MarginTop(1).
+			Width(min(m.width, lipgloss.Width(m.systemMsg)))
 		return sysStyle.Render(m.systemMsg)
 	} else if len(m.providerErrors) > 0 && !m.isSearching && (m.view == viewFeed || m.view == viewFilters) && m.err == nil && len(m.results) > 0 {
 		warnStyle := lipgloss.NewStyle().
 			Foreground(lipgloss.Color("3")).
 			MarginTop(1)
-		var failed []string
-		for name := range m.providerErrors {
-			failed = append(failed, name)
-		}
+		failed := slices.Sorted(maps.Keys(m.providerErrors))
 		total := len(m.providerCounts)
-		if total == 0 {
-			total = len(failed) + 1
-		}
 		ok := total - len(failed)
 		wmsg := fmt.Sprintf("󰀦 %s lỗi (%d/%d nguồn)", strings.Join(failed, ", "), ok, total)
 		return warnStyle.Render(wmsg)

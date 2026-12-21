@@ -224,12 +224,14 @@ func migrateOldData() error {
 	}
 
 	var ud UserData
+	var migrated []string // an unreadable file stays: it may hold the only copy
 
 	oldFavPath := filepath.Join(oldDir, "favorites.json")
 	if data, err := os.ReadFile(oldFavPath); err == nil {
 		var favs []FavoriteManga
 		if json.Unmarshal(data, &favs) == nil {
 			ud.Favorites = favs
+			migrated = append(migrated, oldFavPath)
 		}
 	}
 
@@ -238,6 +240,7 @@ func migrateOldData() error {
 		var srcs []string
 		if json.Unmarshal(data, &srcs) == nil {
 			ud.Sources = srcs
+			migrated = append(migrated, oldSrcPath)
 		}
 	}
 
@@ -252,8 +255,8 @@ func migrateOldData() error {
 		return err
 	}
 
-	os.Remove(oldFavPath)
-	os.Remove(oldSrcPath)
-
+	for _, old := range migrated {
+		os.Remove(old)
+	}
 	return nil
 }

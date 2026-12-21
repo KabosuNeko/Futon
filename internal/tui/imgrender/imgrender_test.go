@@ -229,3 +229,11 @@ func TestDecodeRejectsDecompressionBomb(t *testing.T) {
 		t.Fatalf("decodeAndScaleInBox err = %v, want too large", err)
 	}
 }
+
+func TestDecodeSupportsGIF(t *testing.T) {
+	// Raw bytes: importing image/gif here would register the decoder itself.
+	const gif = "GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+	if _, err := decode([]byte(gif)); err != nil {
+		t.Errorf("decode GIF: %v", err)
+	}
+}

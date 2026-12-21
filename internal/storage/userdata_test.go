@@ -130,20 +130,21 @@ func TestMigrateOldDataIgnoresCorruptFavorites(t *testing.T) {
 		t.Fatal("expected non-nil UserData")
 	}
 
-	// Sources migrated; corrupt favorites dropped (empty slice).
+	// Sources migrated; corrupt favorites skipped (empty slice).
 	if len(ud.Sources) != 1 || ud.Sources[0] != "OTruyen" {
 		t.Errorf("expected sources [OTruyen], got %v", ud.Sources)
 	}
 	if len(ud.Favorites) != 0 {
-		t.Errorf("expected 0 favorites (corrupt dropped), got %d", len(ud.Favorites))
+		t.Errorf("expected 0 favorites (corrupt skipped), got %d", len(ud.Favorites))
 	}
 
-	// Old files removed after successful migration.
-	for _, name := range []string{"favorites.json", "sources.json"} {
-		oldPath := filepath.Join(os.Getenv("HOME"), ".config", "futon", name)
-		if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
-			t.Errorf("expected %s to be removed, stat err=%v", name, err)
-		}
+	// The migrated file is removed; the corrupt one may be the only copy.
+	dir := filepath.Join(os.Getenv("HOME"), ".config", "futon")
+	if _, err := os.Stat(filepath.Join(dir, "sources.json")); !os.IsNotExist(err) {
+		t.Errorf("expected sources.json to be removed, stat err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "favorites.json")); err != nil {
+		t.Errorf("corrupt favorites.json was deleted: %v", err)
 	}
 }
 
