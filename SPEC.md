@@ -141,6 +141,7 @@ The keybindings table in `README.md` is the user-facing source of truth; FR-R1/F
 - **FR-E2**: Each CBZ contains `ComicInfo.xml` (original series/chapter titles, XML-escaped; only the file name is sanitized) and zero-padded page entries named `001.<ext>`, `002.<ext>`, ...
 - **FR-E3**: A CBZ is only written when **every page** downloaded (pages download 4 at a time, with the FR-R6 retries); otherwise the export fails naming the page. The archive is written to a temp file and renamed, so a failed export leaves no partial `.cbz`.
 - **FR-E4**: `ctrl+a` in the chapter list exports every chapter into `~/Downloads/Futon/{Title}/`, one CBZ per chapter, showing `{done}/{total}` progress as each chapter finishes; `esc` cancels it (after the chapter in progress). Chapters that share a label (e.g. MangaDex oneshots with neither number nor title) get `_2`, `_3`... so none overwrites another. Chapters that fail are skipped and named in the final flash with `{success}/{total}` (the first 5, then `+N`). Progress keeps updating while a chapter is being read.
+- **FR-E5**: The result of an export (`ctrl+e` or `ctrl+a`) is shown on the screen that is open when it finishes, and no export message stays behind on the chapter list.
 
 ## 5. Non-Functional Requirements
 

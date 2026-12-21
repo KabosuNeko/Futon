@@ -359,6 +359,10 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 		}
 		return m, nil
 
+	case exportNoticeMsg:
+		m.flashMsg = string(msg)
+		return m, nil
+
 	case clearFlashMsg:
 		m.flashMsg = ""
 		return m, nil

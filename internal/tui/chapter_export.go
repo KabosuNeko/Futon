@@ -19,6 +19,10 @@ type cbzExportedMsg struct {
 	err  error
 }
 
+// exportNoticeMsg shows the result of an export on a screen other than the
+// chapter list.
+type exportNoticeMsg string
+
 // chapterLabel names a chapter for display, history and file names. HTML
 // providers omit chapter numbers (titles only); without this every chapter
 // of theirs would export to the same "unknown" file.
