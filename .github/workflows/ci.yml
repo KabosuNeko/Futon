@@ -35,6 +35,11 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      # Only on stable: staticcheck@latest may need a newer Go than go.mod's minimum.
+      - name: staticcheck
+        if: matrix.go == 'stable'
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+
       - name: go test -race
         run: go test -race ./...
 
