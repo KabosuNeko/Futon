@@ -81,3 +81,52 @@ func TestFailedSourcesAreListedInOrder(t *testing.T) {
 		t.Errorf("notice = %q", got)
 	}
 }
+
+func TestFeedIsNeverLeftBlank(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	press := func(m SearchModel, k tea.KeyPressMsg) SearchModel {
+		next, _ := m.Update(k)
+		return next.(SearchModel)
+	}
+	for _, input := range []string{"a", "/"} {
+		m := testSearchModel()
+		m.input.SetValue(input)
+		if m = press(m, tea.KeyPressMsg{Code: tea.KeyBackspace}); !m.isSearching {
+			t.Errorf("deleting %q left the feed blank", input)
+		}
+	}
+	for _, command := range []string{"/lang en", "/lang", "/update"} {
+		m := testSearchModel()
+		m.input.SetValue(command)
+		if m = press(m, tea.KeyPressMsg{Code: tea.KeyEnter}); !m.isSearching {
+			t.Errorf("%s left the feed blank", command)
+		}
+	}
+	m := testSearchModel()
+	m.results = []models.Manga{{ID: "1"}}
+	if m = press(m, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}); len(m.results) != 1 {
+		t.Error("a space cleared the feed")
+	}
+}
+
+func TestEnterBeforeDebounceSearchesOnce(t *testing.T) {
+	m := testSearchModel()
+	m.input.SetValue("na")
+	next, _ := m.Update(tea.KeyPressMsg{Text: "r", Code: 'r'})
+	next, _ = next.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	next, cmd := next.Update(searchTriggerMsg{query: "nar"})
+	if cmd != nil || !next.(SearchModel).isSearching {
+		t.Error("the debounce restarted the search that enter had started")
+	}
+}
+
+func TestFailedSourcesNoticeFitsNarrowScreen(t *testing.T) {
+	m := testSearchModel()
+	m.width, m.height = 50, 30
+	m.results = []models.Manga{{ID: "1", Title: "Naruto"}}
+	m.providerErrors = map[string]string{"MangaDex": "x", "CuuTruyen": "x", "BaoTangTruyen": "x"}
+	m.providerCounts = map[string]int{"MangaDex": 0, "CuuTruyen": 0, "BaoTangTruyen": 0, "TruyenQQ": 1}
+	if !strings.Contains(m.View().Content, "Naruto") {
+		t.Error("the warning replaced the screen")
+	}
+}
