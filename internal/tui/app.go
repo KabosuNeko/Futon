@@ -211,11 +211,24 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 
-	case batchExportMsg:
-		// Export progress belongs to the chapter list even while reading.
+	case batchExportMsg, cbzExportedMsg:
+		// Export progress belongs to the chapter list even while reading; the
+		// result goes to the screen the user is looking at.
 		cm, cmd := m.chapter.Update(msg)
 		m.chapter = cm.(ChapterListModel)
-		return m, cmd
+		batch, isBatch := msg.(batchExportMsg)
+		if m.state == stateChapters || isBatch && (!batch.final || batch.mangaID != m.chapter.mangaID) {
+			return m, cmd
+		}
+		text := m.chapter.flashMsg
+		m.chapter.flashMsg = ""
+		next, paint := m.Update(exportNoticeMsg(text))
+		return next, tea.Batch(cmd, paint)
+
+	case clearFlashMsg:
+		// The screen that set the flash may be hidden by now.
+		m.search.flashMsg = ""
+		m.chapter.flashMsg = ""
 
 	case BackToChaptersMsg:
 		m.state = stateChapters

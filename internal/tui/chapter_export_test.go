@@ -101,8 +101,8 @@ func TestBatchExportProgressRoutesToChapterWhileReading(t *testing.T) {
 	if app.chapter.cancelExport != nil {
 		t.Error("final export message did not reach the chapter list")
 	}
-	if !strings.Contains(app.chapter.flashMsg, "3/3") {
-		t.Errorf("flash = %q", app.chapter.flashMsg)
+	if !strings.Contains(app.reader.flashMsg, "3/3") {
+		t.Errorf("reader flash = %q", app.reader.flashMsg)
 	}
 }
 

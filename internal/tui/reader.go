@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/api"
-	"github.com/KabosuNeko/Futon/internal/export"
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 )
 
@@ -184,13 +183,9 @@ func (m ReaderModel) update(msg tea.Msg) (ReaderModel, tea.Cmd) {
 		return m.handlePreloadTransitionReady(msg)
 	case imageSavedMsg:
 		return m.handleImageSaved(msg)
-	case cbzExportedMsg:
-		if msg.err != nil {
-			m.flashMsg = fmt.Sprintf("Lỗi xuất CBZ: %v", msg.err)
-		} else {
-			m.flashMsg = fmt.Sprintf("Đã xuất CBZ: %s", export.ShortPath(msg.path))
-		}
-		return m, clearFlashAfter(3 * time.Second)
+	case exportNoticeMsg:
+		m.flashMsg = string(msg)
+		return m, nil
 	case clearFlashMsg:
 		m.flashMsg = ""
 		return m, nil
