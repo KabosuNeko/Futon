@@ -57,6 +57,15 @@ type MangaProvider interface {
 // page is never legitimately empty, so this means the markup changed.
 var errEmptyList = fmt.Errorf("không đọc được danh sách truyện (trang có thể đã đổi giao diện)")
 
+// firstPage passes a list page on, reporting an empty first page as
+// errEmptyList: a later page may end the list, the first one never is empty.
+func firstPage(mangas []models.Manga, err error, page int) ([]models.Manga, error) {
+	if err == nil && len(mangas) == 0 && page == 1 {
+		return nil, errEmptyList
+	}
+	return mangas, err
+}
+
 func resolveURL(baseURL, path string) string {
 	if strings.HasPrefix(path, "http") {
 		return path
@@ -95,7 +104,8 @@ func pageCover(doc *goquery.Document, selector string) string {
 	return strings.TrimSpace(cover)
 }
 
-// Sites lazy-load images — check data attributes before falling back to src.
+// imageSrc reads an image URL, preferring the attributes lazy-loading sites
+// keep the real URL in over src.
 func imageSrc(s *goquery.Selection) (string, bool) {
 	for _, attr := range []string{"data-original", "data-src", "data-lazy-src"} {
 		if v, exists := s.Attr(attr); exists && strings.TrimSpace(v) != "" {

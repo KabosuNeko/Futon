@@ -23,15 +23,7 @@ func (m ReaderModel) handleChapterImages(msg pagesLoadedMsg) (ReaderModel, tea.C
 		m.err = fmt.Errorf("không có ảnh nào trong chapter này")
 		return m, nil
 	}
-	m.urls = msg.URLs
-	m.total = len(msg.URLs)
-	m.imageData = make([][]byte, m.total)
-	m.resetImageCache()
-	m.downloaded = 0
-	m.downloadPos = 0
-	m.downloading = make(map[int]struct{})
-	m.failed = make(map[int]error)
-	m.currentIdx = 0
+	m.loadPages(msg.URLs)
 
 	// Resolve starting page: -2 = last page, >=0 = specific, default = history bookmark.
 	switch {
@@ -104,19 +96,20 @@ func (m ReaderModel) handleRenderDone(msg renderDoneMsg) (ReaderModel, tea.Cmd) 
 		return m.handleWindowRendered(msg)
 	}
 	m.setCached(msg.index, msg.img)
-	m.clampCurrentIndex()
 	if msg.index == m.currentIdx {
 		m.isLoading = false
 	}
+	cmd := m.continueLoading()
+	return m, cmd
+}
 
+// continueLoading starts the next downloads and renders the next page ahead.
+func (m *ReaderModel) continueLoading() tea.Cmd {
 	cmds := m.scheduleDownloads()
-	if nextIdx := m.nextRenderIndex(); nextIdx >= 0 && nextIdx < len(m.imageData) {
-		cmds = append(cmds, m.renderCmd(nextIdx))
+	if next := m.nextRenderIndex(); next >= 0 {
+		cmds = append(cmds, m.renderCmd(next))
 	}
-	if len(cmds) == 0 {
-		return m, nil
-	}
-	return m, tea.Batch(cmds...)
+	return tea.Batch(cmds...)
 }
 
 func (m ReaderModel) handlePreloadComplete(msg PreloadCompleteMsg) (ReaderModel, tea.Cmd) {

@@ -82,7 +82,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **FR-H1**: Every page flip (`→`/`l`, `←`/`h`) writes history to the RAM cache (does not block the UI).
 - **FR-H2**: Disk write is **debounced 2s** from the last save (timer resets on every save).
 - **FR-H3**: `esc` in the reader: flushes history immediately (does not wait for debounce). Leaving before the page list has loaded keeps the saved position.
-- **FR-H4**: Removing an entry (`ctrl+d` in `/his`) flushes synchronously right away.
+- **FR-H4**: Removing an entry (`ctrl+d` in `/his`) flushes synchronously right away; a failed write is shown.
 - **FR-H8**: `ctrl+c` in the reader (or from the router while in the reader): saves + flushes history before quitting (prevents losing the last page position when exiting before the 2s debounce). Every other exit also flushes once the program returns: quitting from another screen, `SIGTERM`, and `SIGHUP` (closing the terminal window), which is caught to quit cleanly.
 - **FR-H10**: Several Futon windows share one history file: each flush re-reads it and keeps entries written by the other windows (the newer `updated_at` wins per manga); entries deleted or re-keyed in this window are not brought back, unless another window read them again later. Flushes are serialized, and files are synced to disk before the atomic rename.
 - **FR-H5**: The chapter list restores the cursor to the last-read chapter (`restoreHistoryPosition`).

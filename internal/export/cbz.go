@@ -51,9 +51,9 @@ func truncateBytes(s string, n int) string {
 }
 
 // FileStem names a chapter's files: "{Title}_{Chapter}". Some sources repeat
-// the title in the chapter name, so that prefix is dropped. When the name is
-// too long the title is shortened, never the chapter: two chapters must not
-// end up with the same name and overwrite each other.
+// the title in the chapter name, so that prefix is dropped. A long name loses
+// title first; a chapter part over half the limit is cut and gets a checksum,
+// so two chapters never share a name and overwrite each other.
 func FileStem(mangaTitle, chapterLabel string) string {
 	title := strings.TrimSpace(mangaTitle)
 	label := strings.TrimSpace(chapterLabel)
@@ -96,6 +96,15 @@ func ChapterNumber(label string) string {
 		}
 	}
 	return ""
+}
+
+// ChapterTitle names a chapter in messages and metadata: "Chapter 12" for a
+// bare number, the label itself when it already says what it is.
+func ChapterTitle(label string) string {
+	if leadingNumberPattern.MatchString(label) {
+		return "Chapter " + label
+	}
+	return label
 }
 
 // ShortPath shows a path with the home directory as "~", for messages.
@@ -197,10 +206,7 @@ func ExportImagesToCBZ(mangaTitle, chapterNumber string, images [][]byte, destDi
 func writeCBZ(w io.Writer, mangaTitle, chapterNumber string, images [][]byte) error {
 	zw := zip.NewWriter(w)
 
-	title, number := chapterNumber, ChapterNumber(chapterNumber)
-	if leadingNumberPattern.MatchString(title) {
-		title = "Chapter " + title
-	}
+	title, number := ChapterTitle(chapterNumber), ChapterNumber(chapterNumber)
 	if number != "" {
 		number = "\n  <Number>" + number + "</Number>"
 	}

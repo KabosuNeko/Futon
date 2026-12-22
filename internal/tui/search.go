@@ -337,9 +337,6 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 
 	case coverRenderedMsg:
 		if msg.err == nil {
-			if m.coverCache == nil {
-				m.coverCache = make(map[coverCacheKey]imgrender.RenderedImage)
-			}
 			if len(m.coverCache) >= 50 {
 				m.coverCache = make(map[coverCacheKey]imgrender.RenderedImage)
 			}

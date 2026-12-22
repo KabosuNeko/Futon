@@ -63,38 +63,6 @@ func TestRightKeyBlockedWhenNotReady(t *testing.T) {
 	}
 }
 
-func TestRightKeyClampsCurrentIndex(t *testing.T) {
-	m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
-	m.step = stepRead
-	m.total = 3
-	m.currentIdx = 10
-	m.imageData = make([][]byte, 3)
-
-	rm, cmd := m.update(tea.KeyPressMsg{Code: tea.KeyRight})
-	if cmd != nil {
-		t.Errorf("expected nil cmd, got %v", cmd)
-	}
-	if rm.currentIdx != 2 {
-		t.Errorf("expected currentIdx clamped to 2, got %d", rm.currentIdx)
-	}
-}
-
-func TestLeftKeyClampsCurrentIndex(t *testing.T) {
-	m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
-	m.step = stepRead
-	m.total = 3
-	m.currentIdx = -5
-	m.imageData = make([][]byte, 3)
-
-	rm, cmd := m.update(tea.KeyPressMsg{Code: tea.KeyLeft})
-	if cmd != nil {
-		t.Errorf("expected nil cmd, got %v", cmd)
-	}
-	if rm.currentIdx != 0 {
-		t.Errorf("expected currentIdx clamped to 0, got %d", rm.currentIdx)
-	}
-}
-
 func TestDownloadProgressIgnoresStaleIndex(t *testing.T) {
 	m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
 	m.step = stepDownload

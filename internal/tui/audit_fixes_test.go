@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -225,5 +226,27 @@ func TestExportAllKeepsChaptersWithTheSameFileName(t *testing.T) {
 	files, err := os.ReadDir(dir)
 	if err != nil || msg.done != len(chapters) || len(files) != len(chapters) {
 		t.Errorf("done %d, files %v, %v; want %d", msg.done, files, err, len(chapters))
+	}
+}
+
+func TestDeletingHistoryReportsAFailedWrite(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(home, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home) // the config folder cannot be created under a file
+	t.Setenv("XDG_CONFIG_HOME", "")
+	msg, ok := deleteHistoryCmd("x", "P")().(storageSavedMsg)
+	if !ok || msg.err == nil {
+		t.Errorf("delete result = %#v, want a storageSavedMsg with the error", msg)
+	}
+}
+
+func TestExportFlashNamesTheChapterOnce(t *testing.T) {
+	m := NewChapterListModel("m", "T", nil)
+	m.chapters = []models.Chapter{{ID: "c", Title: "Chương 12"}}
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
+	if flash := next.(ChapterListModel).flashMsg; !strings.Contains(flash, "Chương 12") || strings.Contains(flash, "Chapter Chương") {
+		t.Errorf("flash = %q", flash)
 	}
 }

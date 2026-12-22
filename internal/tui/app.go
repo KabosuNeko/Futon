@@ -130,13 +130,7 @@ func checkForUpdateCmd(currentVersion string) tea.Cmd {
 func checkUpdateForManualCmd(currentVersion string) tea.Cmd {
 	return func() tea.Msg {
 		available, version, err := updater.CheckForUpdate(currentVersion)
-		if err != nil {
-			return UpdateCheckedMsg{Err: err}
-		}
-		if !available {
-			return UpdateCheckedMsg{Available: false}
-		}
-		return UpdateCheckedMsg{Available: true, Version: version}
+		return UpdateCheckedMsg{Available: available, Version: version, Err: err}
 	}
 }
 
@@ -315,9 +309,6 @@ func migrateLegacyEntry(provider, mangaID, chapterID string) (string, string, st
 	return provider, mangaID, chapterID
 }
 
-// findProvider resolves a provider by name. An empty name (entries saved
-// before the provider was recorded) falls back to the first provider; an
-// unknown name is a source that no longer exists and is reported as missing.
 // showNotice puts text above the search lists through the search screen's
 // Update, which fits the cover to the shorter card.
 func (m AppModel) showNotice(text string) (AppModel, tea.Cmd) {
@@ -330,6 +321,9 @@ func (m AppModel) showNotice(text string) (AppModel, tea.Cmd) {
 	return m, cmd
 }
 
+// findProvider resolves a provider by name. An empty name (entries saved
+// before the provider was recorded) falls back to the first provider; an
+// unknown name is a source that no longer exists and is reported as missing.
 func (m *AppModel) findProvider(name string) (api.MangaProvider, bool) {
 	if successor, merged := mergedSources[name]; merged {
 		name = successor

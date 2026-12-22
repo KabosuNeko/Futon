@@ -134,11 +134,11 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 		previewCol := leftCol + actualListW
 
 		imgRow := bodyRow + previewImageRowOffset
-		boxH := m.listVisibleItems() + 4
+		boxH := m.cardHeight()
 		previewInnerW := previewPaneW - 4
 
 		key.isSplit = true
-		key.clearFrom = bodyRow + 8
+		key.clearFrom = bodyRow + previewImageRowOffset - 1 // the blank rows above the cover
 		key.clearTo = bodyRow + boxH - 2
 		key.eraseCol = previewCol + 3
 		key.eraseW = max(1, previewInnerW-2)
@@ -218,7 +218,7 @@ func (m SearchModel) renderPreviewPane() string {
 	contentLines = append(contentLines, source, author,
 		strings.Join(metaParts, "  ·  "), strings.Join(genreBadges, " "), "", "")
 
-	boxH := m.listVisibleItems() + 4 // the cover is painted on the empty rows left
+	boxH := m.cardHeight() // the cover is painted on the empty rows left
 	if m.coverLoading {
 		contentLines = append(contentLines, loadingStyle.Render("⏳ Đang tải ảnh bìa..."))
 	} else if m.currentCover == nil && focused.CoverURL == "" {
@@ -255,7 +255,7 @@ func (m SearchModel) renderList(title, emptyMsg string, items []string, cursor i
 		if !isCard {
 			return content
 		}
-		return cardStyle.Width(w).Height(visible + 4).Render(content)
+		return cardStyle.Width(w).Height(m.cardHeight()).Render(content)
 	}
 
 	if len(items) == 0 && emptyMsg != "" {
@@ -308,6 +308,15 @@ func cleanTitle(title, provider string) string {
 	return title
 }
 
+// listTitle is the row text of a manga in a list: "Title (source)".
+func listTitle(title, provider string) string {
+	title = cleanTitle(title, provider)
+	if provider == "" {
+		return title
+	}
+	return fmt.Sprintf("%s (%s)", title, strings.ToLower(provider))
+}
+
 func (m SearchModel) renderFilterModal() string {
 	blue := lipgloss.Color("4")
 	boxStyle := cardStyle.BorderForeground(blue).Padding(1, 2)
@@ -339,9 +348,7 @@ func (m SearchModel) renderFilterModal() string {
 	if m.filterCursor == filterRowReset {
 		btnReset = titleStyle.Render(btnReset)
 	}
-	b.WriteString(fmt.Sprintf("  %s    %s\n\n", btnApply, btnReset))
-
-	b.WriteString(dimStyle.Render("[←/→] Đổi giá trị   [↑/↓] Chọn dòng   [esc] Đóng"))
+	b.WriteString(fmt.Sprintf("  %s    %s", btnApply, btnReset)) // the footer lists the keys
 
 	return boxStyle.Render(b.String())
 }
@@ -352,11 +359,7 @@ func (m SearchModel) renderSearchResults() string {
 	items := make([]string, len(rows))
 	end := min(len(rows), m.viewportStart+m.listVisibleItems())
 	for i := m.viewportStart; i < end; i++ {
-		r := rows[i]
-		items[i] = cleanTitle(r.Title, r.Provider)
-		if r.Provider != "" {
-			items[i] = fmt.Sprintf("%s (%s)", items[i], strings.ToLower(r.Provider))
-		}
+		items[i] = listTitle(rows[i].Title, rows[i].Provider)
 	}
 	var title string
 	switch m.listMode {
@@ -377,13 +380,7 @@ func (m SearchModel) renderFavorites() string {
 	indices := m.filteredFavIndices()
 	items := make([]string, len(indices))
 	for i, idx := range indices {
-		fav := m.favorites[idx]
-		t := cleanTitle(fav.Title, fav.Provider)
-		if fav.Provider != "" {
-			items[i] = fmt.Sprintf("%s (%s)", t, strings.ToLower(fav.Provider))
-		} else {
-			items[i] = t
-		}
+		items[i] = listTitle(m.favorites[idx].Title, m.favorites[idx].Provider)
 	}
 	var emptyMsg string
 	if m.filterQuery != "" {

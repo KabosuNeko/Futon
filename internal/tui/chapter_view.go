@@ -227,17 +227,11 @@ func (m *ChapterListModel) setSize(w, h int) {
 }
 
 func (m *ChapterListModel) adjustViewport() {
-	visible := m.visibleItems()
-	if m.cursor < m.viewportStart {
-		m.viewportStart = m.cursor
-	}
-	if m.cursor >= m.viewportStart+visible {
-		m.viewportStart = m.cursor - visible + 1
-	}
-	if m.viewportStart < 0 {
-		m.viewportStart = 0
-	}
-	if m.viewportStart >= len(m.chapters) && len(m.chapters) > 0 {
-		m.viewportStart = len(m.chapters) - 1
-	}
+	m.viewportStart = scrolledViewport(m.cursor, m.viewportStart, m.visibleItems(), len(m.chapters))
+}
+
+// moveCursor moves the cursor by delta, staying inside the list.
+func (m *ChapterListModel) moveCursor(delta int) {
+	m.cursor = max(0, min(len(m.chapters)-1, m.cursor+delta))
+	m.adjustViewport()
 }

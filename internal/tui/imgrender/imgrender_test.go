@@ -177,11 +177,11 @@ func TestNewUsesSixelInsideMultiplexers(t *testing.T) {
 func TestScaleToWidthNeverUpscales(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 900, 5000))
 	wide := TerminalSize{Cols: 200, Rows: 50, PxW: 1600, PxH: 800}
-	if got := scaleToWidth(img, wide, 0).Bounds(); got.Dx() != 900 || got.Dy() != 5000 {
+	if got := scaleToWidth(img, wide).Bounds(); got.Dx() != 900 || got.Dy() != 5000 {
 		t.Errorf("wide terminal: %v, want native 900x5000", got)
 	}
 	narrow := TerminalSize{Cols: 50, Rows: 40, PxW: 400, PxH: 640}
-	if got := scaleToWidth(img, narrow, 0).Bounds(); got.Dx() != 400 || got.Dy() != 2222 {
+	if got := scaleToWidth(img, narrow).Bounds(); got.Dx() != 400 || got.Dy() != 2222 {
 		t.Errorf("narrow terminal: %v, want 400x2222", got)
 	}
 }
@@ -210,7 +210,7 @@ func TestWindowClampsToBottom(t *testing.T) {
 func TestScaleToWidthSkipsSameSizeScale(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 900, 5000))
 	wide := TerminalSize{Cols: 200, Rows: 50, PxW: 1600, PxH: 800}
-	if scaleToWidth(img, wide, 0) != image.Image(img) {
+	if scaleToWidth(img, wide) != image.Image(img) {
 		t.Error("a page that already fits is scaled anyway")
 	}
 }
@@ -222,7 +222,7 @@ func TestDecodeRejectsDecompressionBomb(t *testing.T) {
 	data := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"), ihdr...)
 	data = append(data, byte(crc>>24), byte(crc>>16), byte(crc>>8), byte(crc))
 
-	if _, err := ScaleToWidth(data, 80); err == nil || !strings.Contains(err.Error(), "quá lớn") {
+	if _, err := ScaleToWidth(data); err == nil || !strings.Contains(err.Error(), "quá lớn") {
 		t.Fatalf("ScaleToWidth err = %v, want too large", err)
 	}
 	if _, err := decodeAndScaleInBox(data, 80, 24); err == nil || !strings.Contains(err.Error(), "quá lớn") {

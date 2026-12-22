@@ -2,6 +2,7 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/KabosuNeko/Futon/internal/api"
 )
 
 func (m ReaderModel) hasNextChapter() bool {
@@ -12,23 +13,16 @@ func (m ReaderModel) hasPreviousChapter() bool {
 	return m.chapterIndex > 0
 }
 
-// Sanity-check currentIdx — prevents out-of-bounds on corrupted state after chapter transitions.
-func (m *ReaderModel) clampCurrentIndex() {
-	m.currentIdx = max(0, min(m.currentIdx, m.total-1))
-}
-
 func (m ReaderModel) validCurrentImage() bool {
 	return m.currentIdx >= 0 && m.currentIdx < len(m.imageData) && len(m.imageData[m.currentIdx]) > 0
 }
-
-const maxConcurrentDownloads = 4
 
 func (m *ReaderModel) scheduleDownloads() []tea.Cmd {
 	if m.step == stepError {
 		return nil
 	}
 	var cmds []tea.Cmd
-	for len(m.downloading) < maxConcurrentDownloads && m.downloadPos < len(m.downloadOrder) {
+	for len(m.downloading) < api.MaxConcurrentPageDownloads && m.downloadPos < len(m.downloadOrder) {
 		idx := m.downloadOrder[m.downloadPos]
 		m.downloadPos++
 		if len(m.imageData[idx]) > 0 {
@@ -40,7 +34,8 @@ func (m *ReaderModel) scheduleDownloads() []tea.Cmd {
 	return cmds
 }
 
-// Priority: current page first, then forward pages, then backward (best UX).
+// buildDownloadOrder takes the current page first, then the pages after it,
+// then the ones before.
 func (m ReaderModel) buildDownloadOrder(startIdx int) []int {
 	order := make([]int, 0, m.total)
 	order = append(order, startIdx)
@@ -73,23 +68,16 @@ func (m ReaderModel) nextRenderIndex() int {
 	return -1
 }
 
-// Copy preloaded data into active state — seamless chapter transition without re-fetch.
+// applyPreloadedChapter opens the preloaded next chapter without fetching it again.
 func (m *ReaderModel) applyPreloadedChapter(nextID string) {
 	m.chapterID = nextID
 	m.chapterIndex++
 	if m.chapterIndex >= 0 && m.chapterIndex < len(m.allChapterNumbers) {
 		m.chapterNumber = m.allChapterNumbers[m.chapterIndex]
 	}
-	m.urls = m.preloadedURLs
-	m.total = len(m.preloadedURLs)
-	m.imageData = make([][]byte, m.total)
-	m.resetImageCache()
-	m.downloading = make(map[int]struct{})
-	m.failed = make(map[int]error)
+	m.loadPages(m.preloadedURLs)
 	copy(m.imageData, m.preloadedImages)
 	m.downloaded = len(m.preloadedImages)
-	m.currentIdx = 0
-	m.scrollRow = 0
 	m.downloadPos = m.downloaded
 	m.downloadOrder = m.buildDownloadOrder(0)
 	if m.downloaded > 0 {
@@ -98,6 +86,20 @@ func (m *ReaderModel) applyPreloadedChapter(nextID string) {
 		m.step = stepDownload
 	}
 	m.clearPreloaded()
+}
+
+// loadPages makes urls the pages of the open chapter, none downloaded yet.
+func (m *ReaderModel) loadPages(urls []string) {
+	m.urls = urls
+	m.total = len(urls)
+	m.imageData = make([][]byte, m.total)
+	m.resetImageCache()
+	m.downloading = make(map[int]struct{})
+	m.failed = make(map[int]error)
+	m.downloaded = 0
+	m.downloadPos = 0
+	m.currentIdx = 0
+	m.scrollRow = 0
 }
 
 func (m *ReaderModel) clearPreloaded() {

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -23,7 +24,7 @@ func (m ReaderModel) loadCurrentPage() (ReaderModel, []tea.Cmd) {
 		return m, nil
 	}
 	m.isLoading = true
-	if m.currentIdx >= 0 && m.currentIdx < len(m.imageData) && len(m.imageData[m.currentIdx]) > 0 {
+	if m.validCurrentImage() {
 		return m, []tea.Cmd{m.renderCmd(m.currentIdx)}
 	}
 	return m, nil
@@ -50,14 +51,7 @@ func (m ReaderModel) providerName() string {
 // downloaded when all of them are, and downloading the chapter otherwise.
 func exportReaderCBZCmd(provider api.MangaProvider, chapterID, mangaTitle, label string, images [][]byte, urls []string) tea.Cmd {
 	return func() tea.Msg {
-		complete := len(images) > 0
-		for _, img := range images {
-			if len(img) == 0 {
-				complete = false
-				break
-			}
-		}
-		if !complete {
+		if len(images) == 0 || slices.ContainsFunc(images, func(img []byte) bool { return len(img) == 0 }) {
 			var err error
 			if images, err = api.DownloadChapterPages(context.Background(), provider, chapterID, urls); err != nil {
 				return cbzExportedMsg{err: err}
@@ -72,7 +66,6 @@ func (m ReaderModel) handleNextPage() (ReaderModel, tea.Cmd) {
 	if m.step != stepRead || m.isLoading {
 		return m, nil
 	}
-	m.clampCurrentIndex()
 	if m.currentIdx < m.total-1 {
 		m.currentIdx++
 		m.scrollRow = 0
@@ -91,7 +84,6 @@ func (m ReaderModel) handlePrevPage() (ReaderModel, tea.Cmd) {
 	if m.step != stepRead || m.isLoading {
 		return m, nil
 	}
-	m.clampCurrentIndex()
 	if m.currentIdx > 0 {
 		m.currentIdx--
 		m.scrollRow = 0
@@ -143,7 +135,6 @@ func (m ReaderModel) jumpChapter(delta, startPage int) (ReaderModel, tea.Cmd) {
 	if m.step != stepRead {
 		return m, nil
 	}
-	m.clampCurrentIndex()
 	target := m.chapterIndex + delta
 	if target < 0 || target >= len(m.allChapterIDs) {
 		return m, nil
@@ -221,7 +212,7 @@ func (m ReaderModel) handleKeyMsg(msg tea.KeyMsg) (ReaderModel, tea.Cmd) {
 
 	case "ctrl+e":
 		if m.step == stepRead && m.total > 0 {
-			m.flashMsg = fmt.Sprintf("Đang xuất CBZ Chapter %s...", m.chapterNumber)
+			m.flashMsg = fmt.Sprintf("Đang xuất CBZ %s...", export.ChapterTitle(m.chapterNumber))
 			return m, exportReaderCBZCmd(m.provider, m.chapterID, m.mangaTitle, m.chapterNumber, m.imageData, m.urls)
 		}
 		return m, nil

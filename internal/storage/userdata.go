@@ -207,7 +207,8 @@ func writeJSON(path string, v any) error {
 	return os.Rename(tmpPath, path)
 }
 
-// migrateOldData — because past me thought one file per feature was a good idea.
+// migrateOldData moves the favorites.json and sources.json of old versions
+// into userdata.json.
 func migrateOldData() error {
 	path, err := userdataPath()
 	if err != nil {
@@ -246,9 +247,6 @@ func migrateOldData() error {
 
 	if ud.Favorites == nil && ud.Sources == nil {
 		return nil
-	}
-	if ud.Favorites == nil {
-		ud.Favorites = []FavoriteManga{}
 	}
 
 	if err := SaveUserData(&ud); err != nil {

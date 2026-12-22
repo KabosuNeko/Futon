@@ -73,21 +73,6 @@ func (m *MangaDexProvider) Lang() string {
 	return m.lang
 }
 
-func mangadexList(resp *http.Response) ([]models.Manga, int, error) {
-	defer resp.Body.Close()
-
-	var result mangadexListResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, 0, fmt.Errorf("parse JSON: %w", err)
-	}
-
-	all := make([]models.Manga, 0, len(result.Data))
-	for _, data := range result.Data {
-		all = append(all, data.toManga())
-	}
-	return all, result.Total, nil
-}
-
 // listParams returns the query shared by every manga list request. Only
 // titles with chapters in the configured language are listed, since the
 // chapter feed is filtered by that language too.
@@ -103,12 +88,28 @@ func (m *MangaDexProvider) listParams(limit, offset int) url.Values {
 }
 
 func (m *MangaDexProvider) list(ctx context.Context, params url.Values) ([]models.Manga, int, error) {
-	endpoint := fmt.Sprintf("%s/manga?%s", mangadexBaseURL, params.Encode())
-	resp, err := httpGet(ctx, m.httpClient, endpoint, defaultUserAgent)
-	if err != nil {
+	var result mangadexListResponse
+	if err := m.getJSON(ctx, mangadexBaseURL+"/manga?"+params.Encode(), &result); err != nil {
 		return nil, 0, err
 	}
-	return mangadexList(resp)
+	all := make([]models.Manga, 0, len(result.Data))
+	for _, data := range result.Data {
+		all = append(all, data.toManga())
+	}
+	return all, result.Total, nil
+}
+
+// getJSON fetches endpoint from the MangaDex API into v.
+func (m *MangaDexProvider) getJSON(ctx context.Context, endpoint string, v any) error {
+	resp, err := httpGet(ctx, m.httpClient, endpoint, defaultUserAgent)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+		return fmt.Errorf("parse JSON: %w", err)
+	}
+	return nil
 }
 
 func (m *MangaDexProvider) Search(ctx context.Context, query string) ([]models.Manga, error) {
@@ -169,18 +170,13 @@ func (m *MangaDexProvider) latestIDs(ctx context.Context, page int) ([]string, e
 		"includeExternalUrl":   {"0"},
 		"order[readableAt]":    {"desc"},
 	}
-	resp, err := httpGet(ctx, m.httpClient, mangadexBaseURL+"/chapter?"+params.Encode(), defaultUserAgent)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
 	var result struct {
 		Data []struct {
 			Relationships []mangadexRelationship `json:"relationships"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("parse JSON: %w", err)
+	if err := m.getJSON(ctx, mangadexBaseURL+"/chapter?"+params.Encode(), &result); err != nil {
+		return nil, err
 	}
 	var ids []string
 	for _, chapter := range result.Data {
@@ -243,17 +239,10 @@ func (m *MangaDexProvider) FetchChapters(ctx context.Context, mangaID string) ([
 			mangadexBaseURL, url.PathEscape(mangaID), url.QueryEscape(lang), limit, offset,
 		)
 
-		resp, err := httpGet(ctx, m.httpClient, endpoint, defaultUserAgent)
-		if err != nil {
+		var result mangadexFeedResponse
+		if err := m.getJSON(ctx, endpoint, &result); err != nil {
 			return nil, err
 		}
-
-		var result mangadexFeedResponse
-		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-			resp.Body.Close()
-			return nil, fmt.Errorf("parse JSON: %w", err)
-		}
-		resp.Body.Close()
 
 		for _, data := range result.Data {
 			// External chapters live on another site and have no pages here.
@@ -285,16 +274,11 @@ func (m *MangaDexProvider) FetchChapters(ctx context.Context, mangaID string) ([
 
 func (m *MangaDexProvider) lookupCover(ctx context.Context, mangaID string) (string, error) {
 	endpoint := fmt.Sprintf("%s/manga/%s?includes[]=cover_art", mangadexBaseURL, url.PathEscape(mangaID))
-	resp, err := httpGet(ctx, m.httpClient, endpoint, defaultUserAgent)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
 	var result struct {
 		Data mangadexManga `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", fmt.Errorf("parse JSON: %w", err)
+	if err := m.getJSON(ctx, endpoint, &result); err != nil {
+		return "", err
 	}
 	return result.Data.toManga().CoverURL, nil
 }
@@ -306,15 +290,9 @@ func (m *MangaDexProvider) FetchPages(ctx context.Context, chapterID string) ([]
 		url.PathEscape(chapterID),
 	)
 
-	resp, err := httpGet(ctx, m.httpClient, endpoint, defaultUserAgent)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
 	var result mangadexAtHomeResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("parse JSON: %w", err)
+	if err := m.getJSON(ctx, endpoint, &result); err != nil {
+		return nil, err
 	}
 
 	urls := make([]string, len(result.Chapter.Data))

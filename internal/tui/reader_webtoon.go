@@ -56,7 +56,7 @@ func (m ReaderModel) renderCmd(idx int) tea.Cmd {
 		return nil
 	}
 	if !m.fitWidth {
-		return renderPage(m.renderer, m.imageData[idx], idx, m.chapterID, m.renderGen, m.imageRows())
+		return renderPage(m.renderer, m.imageData[idx], idx, m.chapterID, m.renderGen, m.viewRows())
 	}
 	scroll := 0
 	var scaled image.Image
@@ -76,7 +76,7 @@ func renderWindow(r imgrender.Renderer, data []byte, scaled image.Image, index i
 		}
 		if scaled == nil {
 			var err error
-			if scaled, err = imgrender.ScaleToWidth(data, 0); err != nil {
+			if scaled, err = imgrender.ScaleToWidth(data); err != nil {
 				return fail(err)
 			}
 		}
@@ -120,11 +120,8 @@ func (m ReaderModel) handleWindowRendered(msg renderDoneMsg) (ReaderModel, tea.C
 		m.window = windowFrame{idx: msg.index, chapterID: msg.chapterID, scroll: msg.scroll, img: msg.img, ok: true}
 		m.isLoading = false
 	}
-	cmds := m.scheduleDownloads()
-	if next := m.nextRenderIndex(); next >= 0 {
-		cmds = append(cmds, m.renderCmd(next))
-	}
-	return m, tea.Batch(cmds...)
+	cmd := m.continueLoading()
+	return m, cmd
 }
 
 // currentFrame is the image to draw for the page on screen.

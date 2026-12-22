@@ -6,7 +6,8 @@ import (
 )
 
 // Storage calls wrapped as commands so disk I/O never runs inside Update.
-// Errors are dropped: history is best-effort and a later save retries.
+// Saving and flushing history drop their errors: a later save retries, and
+// the flush at exit reports a failure.
 
 func saveHistoryCmd(mangaID, mangaTitle, provider, coverURL, chapterID, chapterNumber string, pageIndex int) tea.Cmd {
 	return func() tea.Msg {
@@ -22,10 +23,11 @@ func flushHistoryCmd() tea.Cmd {
 	}
 }
 
+// deleteHistoryCmd reports a failed write: the entry is gone from the list
+// on screen but would come back.
 func deleteHistoryCmd(mangaID, provider string) tea.Cmd {
 	return func() tea.Msg {
-		_ = storage.DeleteHistory(mangaID, provider)
-		return nil
+		return storageSavedMsg{err: storage.DeleteHistory(mangaID, provider)}
 	}
 }
 

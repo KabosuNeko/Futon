@@ -44,7 +44,7 @@ func preloadNextChapter(nextID string, provider api.MangaProvider) tea.Cmd {
 			return PreloadCompleteMsg{ChapID: nextID}
 		}
 
-		// Preload 2 pages — enough for instant flip, light on bandwidth.
+		// Two pages make the first flip instant without fetching the chapter.
 		preloadCount := min(2, len(urls))
 
 		images := make([][]byte, 0, preloadCount)

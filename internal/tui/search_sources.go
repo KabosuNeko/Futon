@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"slices"
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
@@ -20,19 +21,7 @@ func (m SearchModel) activeProviders() []api.MangaProvider {
 }
 
 func loadSourceToggles(providers []api.MangaProvider) []bool {
-	toggles := make([]bool, len(providers))
-	for i := range toggles {
-		toggles[i] = true
-	}
-
-	saved, err := storage.LoadSources()
-	if err != nil || len(saved) == 0 {
-		return toggles
-	}
-
-	for i := range toggles {
-		toggles[i] = false
-	}
+	saved, _ := storage.LoadSources() // unreadable: all sources on
 	savedSet := make(map[string]bool, len(saved))
 	for _, name := range saved {
 		if successor, merged := mergedSources[name]; merged {
@@ -40,19 +29,12 @@ func loadSourceToggles(providers []api.MangaProvider) []bool {
 		}
 		savedSet[name] = true
 	}
-	matched := false
+	// Nothing saved, or every saved source was removed (e.g. only OTruyen was
+	// enabled): start with all sources rather than none.
+	all := !slices.ContainsFunc(providers, func(p api.MangaProvider) bool { return savedSet[p.Name()] })
+	toggles := make([]bool, len(providers))
 	for i, p := range providers {
-		if savedSet[p.Name()] {
-			toggles[i] = true
-			matched = true
-		}
-	}
-	if !matched {
-		// Every saved source was removed (e.g. only OTruyen was enabled):
-		// start with all sources rather than none.
-		for i := range toggles {
-			toggles[i] = true
-		}
+		toggles[i] = all || savedSet[p.Name()]
 	}
 	return toggles
 }
@@ -69,10 +51,8 @@ func (m SearchModel) providerByName(name string) api.MangaProvider {
 
 func (m SearchModel) activeProviderNames() []string {
 	var names []string
-	for i, p := range m.providers {
-		if m.providerToggles[i] {
-			names = append(names, p.Name())
-		}
+	for _, p := range m.activeProviders() {
+		names = append(names, p.Name())
 	}
 	return names
 }

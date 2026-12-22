@@ -94,14 +94,7 @@ func (p *BaoTangTruyenProvider) Search(ctx context.Context, keyword string) ([]m
 func (p *BaoTangTruyenProvider) FetchLatest(ctx context.Context, page int) ([]models.Manga, error) {
 	page = max(1, page)
 	mangas, err := p.fetchList(ctx, p.baseURL+fmt.Sprintf("/truyen-moi?page=%d", page), baotangListSelector)
-	if err != nil {
-		return nil, err
-	}
-	// Only an empty first page means broken parsing; later pages end the list.
-	if len(mangas) == 0 && page == 1 {
-		return nil, errEmptyList
-	}
-	return mangas, nil
+	return firstPage(mangas, err, page)
 }
 
 // Filter uses the site's /tim-truyen[/genre] listing, which accepts genre,

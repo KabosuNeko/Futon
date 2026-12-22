@@ -183,13 +183,7 @@ func (p *CuuTruyenProvider) FetchLatest(ctx context.Context, page int) ([]models
 		"filter[status]": {"2,1"},
 		"page":           {fmt.Sprint(page)},
 	})
-	if err != nil {
-		return nil, err
-	}
-	if len(mangas) == 0 && page == 1 {
-		return nil, errEmptyList
-	}
-	return mangas, nil
+	return firstPage(mangas, err, page)
 }
 
 // Filter maps onto /tim-kiem, which combines genre, status and sort. The site
