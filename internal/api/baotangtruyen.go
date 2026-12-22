@@ -148,6 +148,8 @@ func (p *BaoTangTruyenProvider) FetchChapters(ctx context.Context, mangaURL stri
 		return nil, err
 	}
 
+	// Chapter names repeat the manga title: "Sousou No Frieren Chapter 1".
+	title := strings.TrimSpace(doc.Find("h1.title-detail").First().Text()) + " "
 	var chapters []models.Chapter
 	doc.Find("script[type=\"application/ld+json\"]").Each(func(i int, s *goquery.Selection) {
 		if len(chapters) > 0 {
@@ -169,7 +171,7 @@ func (p *BaoTangTruyenProvider) FetchChapters(ctx context.Context, mangaURL stri
 			}
 			chapters = append(chapters, models.Chapter{
 				ID:    resolveURL(p.baseURL, strings.TrimSpace(item.URL)),
-				Title: strings.TrimSpace(item.Name),
+				Title: strings.TrimPrefix(strings.TrimSpace(item.Name), title),
 			})
 		}
 	})
