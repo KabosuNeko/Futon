@@ -5,7 +5,7 @@ project_name: futon
 builds:
   - env:
       - CGO_ENABLED=0
-    main: ./cmd
+    main: ./cmd/futon
     goos:
       - linux
       - darwin

@@ -158,3 +158,44 @@ func TestBatchExportFlashCapsFailedList(t *testing.T) {
 		t.Errorf("flash = %q", flash)
 	}
 }
+
+func TestExportAllChaptersSkipsWhatIsAlreadyThere(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var fetched []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetched = append(fetched, strings.Trim(r.URL.Path, "/")) // chapters are exported one by one
+		w.Write([]byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"))
+	}))
+	defer srv.Close()
+	run := func(chapters ...models.Chapter) batchExportMsg {
+		fetched = nil
+		msgs := drainBatchExport(t, exportAllChaptersCmd(context.Background(), "m1", pageProvider{pagedProvider{name: "P"}, srv.URL}, "T", chapters))
+		return msgs[len(msgs)-1]
+	}
+	c1, c2, c3 := models.Chapter{ID: "c1", Number: "1"}, models.Chapter{ID: "c2", Number: "2"}, models.Chapter{ID: "c3", Number: "3"}
+	first := run(c1, c2)
+	if first.done != 2 || first.skipped != 0 {
+		t.Fatalf("first export = %+v", first)
+	}
+	// A leftover of an interrupted write is not an exported chapter.
+	if err := os.WriteFile(filepath.Join(first.destDir, "T_Chap_3.cbz.tmp-1"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if again := run(c1, c2, c3); again.done != 1 || again.skipped != 2 || strings.Join(fetched, " ") != "c3.jpg" {
+		t.Errorf("second export = %+v, fetched %v; want only c3", again, fetched)
+	}
+
+	m := NewChapterListModel("m1", "T", nil)
+	got, _ := m.handleBatchExport(batchExportMsg{mangaID: "m1", final: true, total: 3, done: 1, skipped: 2, destDir: "/x"})
+	if flash := got.(ChapterListModel).flashMsg; !strings.Contains(flash, "bỏ qua 2 đã có") {
+		t.Errorf("flash = %q", flash)
+	}
+
+	// Oneshots share a name: a new one listed first must not be taken for
+	// the one exported under that name before.
+	a, b := models.Chapter{ID: "a"}, models.Chapter{ID: "b"}
+	run(a)
+	if both := run(b, a); both.done != 2 || strings.Join(fetched, " ") != "b.jpg a.jpg" {
+		t.Errorf("same names = %+v, fetched %v; want both exported", both, fetched)
+	}
+}

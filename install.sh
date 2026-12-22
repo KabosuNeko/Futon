@@ -58,7 +58,7 @@ FILENAME="futon_${VERSION}_${OS}_${ARCH}.tar.gz"
 URL="https://github.com/$REPO/releases/download/v${VERSION}/$FILENAME"
 
 echo "Downloading $URL ..."
-curl -L -o "$FILENAME" "$URL"
+curl -fL -o "$FILENAME" "$URL"
 
 CHECKSUM_URL="https://github.com/$REPO/releases/download/v${VERSION}/checksums.txt"
 echo "Downloading checksums from $CHECKSUM_URL ..."
@@ -95,10 +95,10 @@ echo "Extracting $FILENAME ..."
 tar -xzf "$FILENAME"
 
 echo "Installing futon to /usr/local/bin/ ..."
-chmod +x futon
 # /usr/local/bin may not exist on macOS (Apple Silicon), create it first
 sudo mkdir -p /usr/local/bin
-sudo mv futon /usr/local/bin/
+# Not mv: it would keep this user as the owner, who could then replace it.
+sudo install -m 755 futon /usr/local/bin/futon
 
 if [ "$OS" = "linux" ]; then
   if [ -f "assets/futon.desktop" ]; then

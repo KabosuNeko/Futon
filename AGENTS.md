@@ -15,9 +15,9 @@ Futon is a terminal manga reader. It searches multiple manga sources, lists chap
 
 - Language: Go ≥ 1.26 (go.mod minimum; CI tests 1.26 and latest stable, releases build with stable)
 - Module: `github.com/KabosuNeko/Futon`
-- Entrypoint: `cmd/main.go` → `internal/tui.NewAppModel()`
+- Entrypoint: `cmd/futon/main.go` → `internal/tui.NewAppModel()`
 - Build: `go build ./...`
-- Run: `go run ./cmd/...`
+- Run: `go run ./cmd/futon`
 - Test: `go test ./...`
 
 ## Read before changing
@@ -33,7 +33,7 @@ Text from sources is untrusted everywhere: it must pass `api.CleanText` before i
 ## Architecture
 
 ```
-cmd/main.go          # entrypoint: starts the Bubble Tea program
+cmd/futon/main.go    # entrypoint: starts the Bubble Tea program
 internal/
   models/            # domain structs only: Manga, Chapter
   api/               # manga sources; no UI dependencies
