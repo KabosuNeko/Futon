@@ -94,7 +94,7 @@ func (m ReaderModel) saveHistoryCmd(page int) tea.Cmd {
 	if m.total == 0 {
 		return nil
 	}
-	return saveHistoryCmd(m.mangaID, m.mangaTitle, m.providerName(), m.coverURL, m.chapterID, m.chapterNumber, page)
+	return saveHistoryCmd(m.mangaID, m.mangaTitle, m.providerName(), m.coverURL, m.chapterID, m.chapterNumber, page, page == m.total-1)
 }
 
 func (m ReaderModel) providerName() string {

@@ -9,9 +9,13 @@ import (
 // Saving and flushing history drop their errors: a later save retries, and
 // the flush at exit reports a failure.
 
-func saveHistoryCmd(mangaID, mangaTitle, provider, coverURL, chapterID, chapterNumber string, pageIndex int) tea.Cmd {
+// saveHistoryCmd saves the reading position; finished also marks the chapter read.
+func saveHistoryCmd(mangaID, mangaTitle, provider, coverURL, chapterID, chapterNumber string, pageIndex int, finished bool) tea.Cmd {
 	return func() tea.Msg {
 		_ = storage.SaveHistory(mangaID, mangaTitle, provider, coverURL, chapterID, chapterNumber, pageIndex)
+		if finished {
+			_ = storage.MarkChapterRead(mangaID, provider, chapterID)
+		}
 		return nil
 	}
 }

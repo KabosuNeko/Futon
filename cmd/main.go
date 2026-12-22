@@ -15,6 +15,7 @@ import (
 var Version = "dev"
 
 func main() {
+	resume := false
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "-v", "--version":
@@ -23,13 +24,28 @@ func main() {
 		case "update", "--update", "self-update", "--self-update":
 			runUpdateCLI(Version)
 			return
+		case "continue":
+			resume = true
 		case "-h", "--help", "help":
-			fmt.Printf("futon %s\n\nUsage:\n  futon              Launch TUI reader\n  futon update       Check and install latest release (curl|bash install.sh)\n  futon --version    Print version\n", Version)
+			fmt.Printf("futon %s\n\nUsage:\n  futon              Launch TUI reader\n  futon continue     Open the last manga you read\n  futon update       Check and install latest release (curl|bash install.sh)\n  futon --version    Print version\n", Version)
 			return
 		}
 	}
 
-	p := tea.NewProgram(tui.NewAppModel(Version))
+	app := tui.NewAppModel(Version)
+	if resume {
+		var found bool
+		var err error
+		if app, found, err = app.ContinueReading(); err != nil {
+			fmt.Fprintf(os.Stderr, "Reading history not loaded: %v\n", err)
+			os.Exit(1)
+		}
+		if !found {
+			fmt.Fprintln(os.Stderr, "No reading history yet: open a manga with futon first.")
+			os.Exit(1)
+		}
+	}
+	p := tea.NewProgram(app)
 	// Closing the terminal window sends SIGHUP, which Bubble Tea does not
 	// handle; quit cleanly so the history below still gets written.
 	hup := make(chan os.Signal, 1)

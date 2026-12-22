@@ -83,6 +83,8 @@ type AppModel struct {
 
 	kittyReply  bool   // the terminal said it knows Kitty graphics
 	imageNotice string // the notice shown when no image can be drawn
+
+	startCmd tea.Cmd // opens the last manga (futon continue); nil otherwise
 }
 
 func NewAppModel(version string) AppModel {
@@ -119,11 +121,34 @@ func NewAppModel(version string) AppModel {
 }
 
 func (m AppModel) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.search.Init(), checkForUpdateCmd(m.appVersion)}
+	cmds := []tea.Cmd{m.search.Init(), checkForUpdateCmd(m.appVersion), m.startCmd}
 	if imgrender.CanAsk() {
 		cmds = append(cmds, tea.RequestImageSupport)
 	}
 	return tea.Batch(cmds...)
+}
+
+// ContinueReading makes the app start in the most recently read manga. It
+// reports false when there is no reading history.
+func (m AppModel) ContinueReading() (AppModel, bool, error) {
+	history, err := storage.LoadAllHistory()
+	if err != nil || len(history) == 0 {
+		return m, false, err
+	}
+	last := history[0]
+	next, cmd := m.Update(ViewMangaMsg{
+		MangaID:         last.MangaID,
+		Title:           last.MangaTitle,
+		ProviderName:    last.Provider,
+		CoverURL:        last.CoverURL,
+		ResumeChapterID: last.ChapterID,
+	})
+	m = next.(AppModel)
+	m.startCmd = cmd
+	if m.chapter.mangaID != "" { // empty when the source no longer exists
+		m.state = stateChapters
+	}
+	return m, true, nil
 }
 
 // rendererMsg replaces the renderer that was picked from the environment.

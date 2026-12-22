@@ -90,6 +90,8 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **FR-H6**: The reader resumes at the correct page when opening a chapter that matches history (via `StartPageIndex=-1`).
 - **FR-H7**: History keeps the old Title/ChapterNumber if the new write does not provide them (prevents information loss).
 - **FR-H9**: History is keyed by (Provider, MangaID). Entries written before the provider was recorded are still found by MangaID and are re-keyed on the next save.
+- **FR-H11**: History remembers every chapter whose last page was shown (`read_chapters`), so skipped chapters stay unread. Entries written before this field existed keep their marks: chapters before their last-read one still count as read, also after reading goes on (`read_before` keeps that chapter's ID). Windows sharing the file combine their read chapters. Deleting an entry forgets them.
+- **FR-H12**: `futon continue` opens the most recently read manga at its saved chapter and page; `esc` then goes to its chapter list and to search as usual. Without history it says so and exits with status 1. If the saved chapter is gone, the chapter list opens.
 
 ### 4.5 Chapter list
 
@@ -98,7 +100,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **FR-L3**: `esc` while typing a number clears the input buffer; `esc` with no input returns to search.
 - **FR-L4**: HTML providers returning chapters **without a Number** fall back to displaying the Title; that title is also the chapter label passed to the reader, history and file names.
 - **FR-L5**: MangaDex chapter feed is filtered by the configured language (`/lang`), auto-paginated 500 chapters per request. External chapters (hosted on another site, no pages) are excluded, and when several groups upload the same chapter number only the first is listed.
-- **FR-L6**: Chapters before the last-read one (from history) are marked read: dimmed, with a `✓` so the mark does not depend on color. History keeps only the last chapter read, so chapters skipped over also count as read.
+- **FR-L6**: Read chapters are marked: dimmed, with a `✓` so the mark does not depend on color. A chapter is read once its last page has been shown (FR-H11). `[Đang đọc]` marks the chapter of the saved position, read or not.
 
 ### 4.6 Reader
 
@@ -166,7 +168,7 @@ The keybindings table in `README.md` is the user-facing source of truth; FR-R1/F
 | What | Path | Format |
 |---|---|---|
 | Favorites + source toggles + chapter language | `~/.config/futon/userdata.json` | JSON: `sources[]`, `favorites[]`, `chapter_lang` |
-| Reading history | `~/.config/futon/history.json` | JSON array of records, newest first (`provider` + `manga_id` key in memory) |
+| Reading history | `~/.config/futon/history.json` | JSON array of records, newest first (`provider` + `manga_id` key in memory); `read_chapters` and `read_before` are optional |
 | Downloaded images | `~/Downloads/Futon/` | Original format (JPG/PNG/WebP/GIF) |
 
 - **Migration**: on first run after upgrade, if `userdata.json` does not exist, old `favorites.json` + `sources.json` are auto-merged into `userdata.json` and the 2 old files are deleted (one-time).

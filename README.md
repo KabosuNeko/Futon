@@ -72,7 +72,7 @@ Chap đã đọc có dấu ✓, chap đang đọc dở có nhãn. Gõ số rồi
 #### Lịch sử
 <img src="https://github.com/user-attachments/assets/10836eb0-7130-47ee-ab0f-ca28659c7cc4" alt="Lịch sử đọc" width="100%" />
 
-<kbd>Enter</kbd> mở thẳng chap và trang đang đọc dở.
+<kbd>Enter</kbd> mở thẳng chap và trang đang đọc dở. `futon continue` mở luôn truyện đọc gần nhất.
 
 </td>
 <td width="50%" valign="top">
