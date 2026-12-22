@@ -154,3 +154,15 @@ func TestFailedNextPageIsRequestedAgain(t *testing.T) {
 		t.Errorf("results = %+v, want page 2 loaded on retry", m.results)
 	}
 }
+
+func TestCursorFollowsItsMangaWhenResultsAreRanked(t *testing.T) {
+	a, b, c := models.Manga{ID: "a", Provider: "P"}, models.Manga{ID: "b", Provider: "P"}, models.Manga{ID: "c", Provider: "Q"}
+	for _, tc := range []struct{ cursor, want int }{{0, 0}, {1, 2}} {
+		m := testSearchModel()
+		m.listMode, m.results, m.cursor = resultsSearch, []models.Manga{a, b}, tc.cursor
+		updated, _ := m.Update(resultsMsg{Manga: []models.Manga{c, a, b}, RequestID: m.pendingSeq})
+		if got := updated.(SearchModel).cursor; got != tc.want {
+			t.Errorf("cursor %d moved to %d, want %d", tc.cursor, got, tc.want)
+		}
+	}
+}

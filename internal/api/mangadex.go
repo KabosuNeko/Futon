@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -122,7 +123,7 @@ func (m *MangaDexProvider) Search(ctx context.Context, query string) ([]models.M
 		batch, total, err := m.list(ctx, params)
 		if err != nil {
 			// Later pages are a bonus; keep what the first ones returned.
-			if len(all) > 0 && ctx.Err() == nil {
+			if len(all) > 0 && !errors.Is(ctx.Err(), context.Canceled) {
 				return all, nil
 			}
 			return nil, err

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 )
 
 func newMangaDexTestServer(t *testing.T, handler http.HandlerFunc) {
@@ -245,5 +246,20 @@ func TestMangaDexLatestFollowsNewestChapters(t *testing.T) {
 	}
 	if got, err := NewMangaDexProvider().FetchLatest(context.Background(), 9); err != nil || len(got) != 0 {
 		t.Errorf("past the end = %+v, %v; want nothing", got, err)
+	}
+}
+
+func TestMangaDexSearchKeepsPagesWhenTimeRunsOut(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	newMangaDexTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("offset") != "0" {
+			<-r.Context().Done()
+			return
+		}
+		w.Write(mangaJSON(t, 100, 300))
+	})
+	if got, err := NewMangaDexProvider().Search(ctx, "the"); err != nil || len(got) != 100 {
+		t.Errorf("results = %d, %v; want the first page kept", len(got), err)
 	}
 }
