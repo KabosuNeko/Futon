@@ -15,6 +15,7 @@ type downloadProgressMsg struct {
 	chapterID string
 	err       error
 	data      []byte
+	urls      []string // new links for the whole chapter, when the old ones expired
 }
 
 type renderDoneMsg struct {

@@ -48,9 +48,14 @@ func (m ReaderModel) providerName() string {
 }
 
 // exportReaderCBZCmd exports the open chapter, reusing the pages already
-// downloaded when all of them are, and downloading the chapter otherwise.
+// downloaded when all of them are, and downloading the chapter otherwise (also
+// when the reader shows reduced images: a CBZ keeps the originals).
 func exportReaderCBZCmd(provider api.MangaProvider, chapterID, mangaTitle, label string, images [][]byte, urls []string) tea.Cmd {
 	return func() tea.Msg {
+		if api.HasReducedPages(provider) {
+			path, err := exportChapterCBZ(context.Background(), provider, chapterID, mangaTitle, label, "")
+			return cbzExportedMsg{path: path, err: err}
+		}
 		if len(images) == 0 || slices.ContainsFunc(images, func(img []byte) bool { return len(img) == 0 }) {
 			var err error
 			if images, err = api.DownloadChapterPages(context.Background(), provider, chapterID, urls); err != nil {
@@ -126,7 +131,7 @@ func (m ReaderModel) retryCurrentPage() (ReaderModel, tea.Cmd) {
 	m.imageData[m.currentIdx] = nil
 	m.downloading[m.currentIdx] = struct{}{}
 	m.isLoading = true
-	return m, downloadOne(m.provider, m.chapterID, m.urls[m.currentIdx], m.currentIdx)
+	return m, downloadOne(m.provider, m.chapterID, m.urls, m.currentIdx)
 }
 
 // jumpChapter switches chapters immediately. startPage: 0 = first page,
@@ -231,7 +236,7 @@ func (m ReaderModel) handleKeyMsg(msg tea.KeyMsg) (ReaderModel, tea.Cmd) {
 		if m.step == stepRead && m.validCurrentImage() {
 			m.flashMsg = "Đang lưu ảnh..."
 			return m, tea.Batch(
-				saveImageCmd(m.imageData[m.currentIdx], m.mangaTitle, m.chapterNumber, m.currentIdx+1),
+				saveImageCmd(m.provider, m.chapterID, m.imageData[m.currentIdx], m.mangaTitle, m.chapterNumber, m.currentIdx),
 				clearFlashAfter(2*time.Second),
 			)
 		}
