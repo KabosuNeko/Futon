@@ -157,8 +157,9 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !ok {
 			// A favorite/history entry from a source that was removed (e.g.
 			// OTruyen): its ID means nothing to the remaining providers.
-			m.search.systemMsg = fmt.Sprintf("Nguồn %s không còn được hỗ trợ.", msg.ProviderName)
-			return m, m.search.reloadEmptyFeed()
+			reload := m.search.reloadEmptyFeed()
+			m, cmd := m.showNotice(fmt.Sprintf("Nguồn %s không còn được hỗ trợ.", msg.ProviderName))
+			return m, tea.Batch(reload, cmd)
 		}
 		m.currentProvider = provider
 		m.chapter = NewChapterListModel(msg.MangaID, msg.Title, m.currentProvider)
@@ -245,25 +246,21 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.appVersion == "dev" {
-			m.search.systemMsg = "Bản dev (build từ source): chạy `futon update` để cài bản release mới nhất."
-			return m, nil
+			return m.showNotice("Bản dev (build từ source): chạy `futon update` để cài bản release mới nhất.")
 		}
-		m.search.systemMsg = "Đang kiểm tra cập nhật..."
-		return m, checkUpdateForManualCmd(m.appVersion)
+		m, cmd := m.showNotice("Đang kiểm tra cập nhật...")
+		return m, tea.Batch(cmd, checkUpdateForManualCmd(m.appVersion))
 
 	case UpdateCheckedMsg:
 		if msg.Err != nil {
-			m.search.systemMsg = fmt.Sprintf("Kiểm tra cập nhật lỗi: %v", msg.Err)
-			return m, nil
+			return m.showNotice(fmt.Sprintf("Kiểm tra cập nhật lỗi: %v", msg.Err))
 		}
 		if !msg.Available {
-			m.search.systemMsg = "Đã là bản mới nhất."
-			return m, nil
+			return m.showNotice("Đã là bản mới nhất.")
 		}
 		m.updateAvailable = true
 		m.updateVersion = msg.Version
-		m.search.systemMsg = fmt.Sprintf("Có bản %s. Thoát rồi chạy `futon update` để cài.", msg.Version)
-		return m, nil
+		return m.showNotice(fmt.Sprintf("Có bản %s. Thoát rồi chạy `futon update` để cài.", msg.Version))
 
 	case tea.KeyMsg:
 		switch msg.String() {
@@ -321,6 +318,18 @@ func migrateLegacyEntry(provider, mangaID, chapterID string) (string, string, st
 // findProvider resolves a provider by name. An empty name (entries saved
 // before the provider was recorded) falls back to the first provider; an
 // unknown name is a source that no longer exists and is reported as missing.
+// showNotice puts text above the search lists through the search screen's
+// Update, which fits the cover to the shorter card.
+func (m AppModel) showNotice(text string) (AppModel, tea.Cmd) {
+	if m.state != stateSearch {
+		m.search.systemMsg = text
+		return m, nil
+	}
+	sm, cmd := m.search.Update(noticeMsg(text))
+	m.search = sm.(SearchModel)
+	return m, cmd
+}
+
 func (m *AppModel) findProvider(name string) (api.MangaProvider, bool) {
 	if successor, merged := mergedSources[name]; merged {
 		name = successor

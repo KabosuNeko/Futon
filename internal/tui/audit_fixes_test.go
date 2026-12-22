@@ -174,6 +174,13 @@ func TestCoverAlwaysFitsItsCard(t *testing.T) {
 		}
 		check("fresh", m)
 
+		// The /update result takes a row above the lists.
+		show(noticeMsg("Đã là bản mới nhất."))
+		check("with notice", m)
+		show(coverFor(m))
+		check("notice, rendered again", m)
+		m.systemMsg = ""
+
 		// The last snapshot reports a failed source: the warning takes rows.
 		show(resultsMsg{Manga: m.results, ProviderCounts: map[string]int{"A": 1, "B": 0}, ProviderErrors: map[string]string{"B": "x"}})
 		check("with warning", m)

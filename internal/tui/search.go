@@ -183,6 +183,9 @@ type searchInitMsg struct {
 	err error
 }
 
+// noticeMsg shows a line above the lists; it takes a row from them.
+type noticeMsg string
+
 // Update wraps message handling with the out-of-band cover paint: whenever the
 // cover image or the pane geometry changes, a deferred tea.Raw command clears
 // and redraws the preview cover.
@@ -364,6 +367,10 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 		if msg.key == m.coverKey {
 			return m, tea.Raw(m.coverSequence(msg.key))
 		}
+		return m, nil
+
+	case noticeMsg:
+		m.systemMsg = string(msg)
 		return m, nil
 
 	case exportNoticeMsg:

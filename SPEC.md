@@ -75,7 +75,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **FR-F1**: `ctrl+f` on the chapter list adds a manga to favorites; shows flash "Đã thêm ... vào Yêu thích" (2s).
 - **FR-F2**: Deduped by (Provider, MangaID) — adding a duplicate is a no-op; the same ID on two providers is two favorites.
 - **FR-F3**: Persisted to `~/.config/futon/userdata.json` (`favorites` field).
-- **FR-F4**: Favorites and history keep the manga's cover URL, so `/fav` and `/his` show the cover in the preview pane like the feed. An entry saved without one looks it up once from its source when it is focused in `/fav` or `/his` (MangaDex API, or the cover on the manga page) and keeps it. When the preview area moves or disappears, the renderer clears and redraws the whole screen, so neither image leftovers nor holes in the interface remain. The cover always fits its card: it is rendered again when the card changes size (resize, warning line).
+- **FR-F4**: Favorites and history keep the manga's cover URL, so `/fav` and `/his` show the cover in the preview pane like the feed. An entry saved without one looks it up once from its source when it is focused in `/fav` or `/his` (MangaDex API, or the cover on the manga page) and keeps it. When the preview area moves or disappears, the renderer clears and redraws the whole screen, so neither image leftovers nor holes in the interface remain. The cover always fits its card: it is rendered again when the card changes size (resize, a warning or notice line).
 
 ### 4.4 Reading history
 
