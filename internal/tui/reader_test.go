@@ -39,7 +39,8 @@ func collectMessages(cmd tea.Cmd) []tea.Msg {
 
 func TestRightKeyBlockedWhenNotReady(t *testing.T) {
 	m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
-	m.total = 5
+	m.loadPages(make([]string, 5))
+	m.imageData[0] = []byte{1}
 
 	// stepFetchURLs: should ignore right.
 	m.step = stepFetchURLs

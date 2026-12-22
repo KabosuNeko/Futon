@@ -18,6 +18,7 @@ Every Kitty graphics command carries `q=2` so the terminal sends no replies into
 ## Concurrency
 
 - Keep UI concurrency inside `tea.Cmd` functions; do not block `Update`.
+- Downloads of the open chapter use the reader's `ctx`, cancelled when the chapter is left; exports and `ctrl+d` must not use it.
 - History writes are debounced (2s) and flushed via `tea.Cmd`; `DeleteHistory` delegates to `FlushHistory` for persistence.
 
 ## UI Conventions
@@ -28,7 +29,7 @@ Every Kitty graphics command carries `q=2` so the terminal sends no replies into
 - `ctrl+d` in `/fav` removes a favorite; `ctrl+d` in `/his` removes a history entry.
 - `ctrl+h` in the reader toggles the footer/hint row.
 - `ctrl+e` exports the focused/current chapter to CBZ; `ctrl+a` in the chapter list exports every chapter (`esc` cancels it).
-- `r` in the reader retries a page that failed to load.
+- `r` in the reader retries a page, or the page list, that failed to load. A number and `enter` go to a page.
 - Search-screen tabs are one `searchView` enum (`m.view`); switch tabs through `switchView`, not by setting fields by hand.
 - Views must not do I/O: screens get their size from the router (`WindowSizeMsg`, propagated to newly created screens) and cached state; mouse rows come from the same layout code that renders the view.
 - `g`/`home` and `G`/`end` jump to the first/last chapter.

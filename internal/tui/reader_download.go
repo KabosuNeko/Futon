@@ -15,9 +15,9 @@ import (
 
 const kittyClearSeq = "\x1b_Ga=d,q=2;\x1b\\"
 
-func downloadOne(provider api.MangaProvider, chapterID string, urls []string, index int) tea.Cmd {
+func downloadOne(ctx context.Context, provider api.MangaProvider, chapterID string, urls []string, index int) tea.Cmd {
 	return func() tea.Msg {
-		data, fresh, err := api.DownloadReaderPage(context.Background(), provider, chapterID, urls, index)
+		data, fresh, err := api.DownloadReaderPage(ctx, provider, chapterID, urls, index)
 		if err != nil {
 			return downloadProgressMsg{index: index, chapterID: chapterID, urls: fresh, err: fmt.Errorf("tải ảnh %d: %w", index+1, err)}
 		}
@@ -36,9 +36,8 @@ func renderPage(r imgrender.Renderer, imgData []byte, index int, chapterID strin
 }
 
 // preloadNextChapter fetches the next chapter's pages before the user asks.
-func preloadNextChapter(nextID string, provider api.MangaProvider) tea.Cmd {
+func preloadNextChapter(ctx context.Context, nextID string, provider api.MangaProvider) tea.Cmd {
 	return func() tea.Msg {
-		ctx := context.Background()
 		urls, err := api.ReaderPages(ctx, provider, nextID)
 		if err != nil {
 			return PreloadCompleteMsg{ChapID: nextID}

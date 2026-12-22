@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"time"
@@ -49,6 +50,11 @@ type imageSavedMsg struct {
 }
 
 type ReaderModel struct {
+	// ctx covers the downloads of the open chapter; cancel stops them when the
+	// chapter is left.
+	ctx    context.Context
+	cancel context.CancelFunc
+
 	mangaID           string
 	mangaTitle        string
 	coverURL          string // saved with history, for the /his preview
@@ -85,6 +91,7 @@ type ReaderModel struct {
 	// preload is not retried on every page flip.
 	preloadTried string
 	flashMsg     string
+	pageInput    string // page number being typed
 	hideFooter   bool
 	// Webtoon (fit-width) mode, see reader_webtoon.go.
 	fitWidth  bool
@@ -117,7 +124,10 @@ const (
 )
 
 func NewReaderModel(mangaID, mangaTitle, chapterID, chapterNumber string, allChapterIDs []string, chapterIndex, startPage int, provider api.MangaProvider) ReaderModel {
+	ctx, cancel := context.WithCancel(context.Background())
 	return ReaderModel{
+		ctx:           ctx,
+		cancel:        cancel,
 		mangaID:       mangaID,
 		mangaTitle:    mangaTitle,
 		chapterID:     chapterID,
@@ -147,7 +157,7 @@ type readerFirstFrameMsg struct{}
 
 func (m ReaderModel) Init() tea.Cmd {
 	return tea.Batch(
-		fetchPagesCmd(m.provider, m.chapterID),
+		fetchPagesCmd(m.ctx, m.provider, m.chapterID),
 		tea.Tick(readerFirstFrameDelay, func(time.Time) tea.Msg { return readerFirstFrameMsg{} }),
 	)
 }

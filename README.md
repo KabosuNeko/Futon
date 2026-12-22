@@ -159,8 +159,9 @@ Cần terminal vẽ được ảnh bằng Kitty Graphics Protocol hoặc Sixel:
 |---|---|---|---|
 | <kbd>→</kbd> <kbd>l</kbd> / <kbd>←</kbd> <kbd>h</kbd> | Trang sau / trước | <kbd>w</kbd> | Webtoon: vừa chiều ngang, cuộn bằng <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Space</kbd> hoặc chuột (được nhớ) |
 | <kbd>Shift</kbd> <kbd>↓</kbd> <kbd>j</kbd> / <kbd>Shift</kbd> <kbd>↑</kbd> <kbd>k</kbd> | Chap sau / trước | <kbd>Ctrl</kbd> <kbd>H</kbd> | Ẩn hiện gợi ý phím (được nhớ) |
-| <kbd>Ctrl</kbd> <kbd>D</kbd> | Lưu trang đang xem | <kbd>r</kbd> | Tải lại trang lỗi |
-| <kbd>Ctrl</kbd> <kbd>E</kbd> | Xuất chap ra CBZ | <kbd>Esc</kbd> | Về danh sách chap |
+| <kbd>Ctrl</kbd> <kbd>D</kbd> | Lưu trang đang xem (ảnh gốc) | <kbd>r</kbd> | Tải lại khi lỗi |
+| <kbd>Ctrl</kbd> <kbd>E</kbd> | Xuất chap ra CBZ | số + <kbd>Enter</kbd> | Đến trang |
+| | | <kbd>Esc</kbd> | Về danh sách chap |
 
 ## Nguồn
 

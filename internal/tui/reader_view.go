@@ -114,7 +114,6 @@ func (m ReaderModel) frameContent() string {
 				return ""
 			}
 			b.WriteString(m.centerText(fmt.Sprintf("Đang tải trang %d...", m.currentIdx+1)))
-			return b.String()
 		} else {
 			b.WriteString(m.centeredImage(img))
 		}
@@ -132,10 +131,14 @@ func (m ReaderModel) frameContent() string {
 			b.WriteString(styledFooter)
 		}
 
-		if m.flashMsg != "" {
+		notice := m.flashMsg
+		if m.pageInput != "" {
+			notice = fmt.Sprintf("Đến trang: %s█  [enter] Mở  [esc] Hủy", m.pageInput)
+		}
+		if notice != "" {
 			// One row only: a wrapped flash would spill onto the footer row.
 			// Raw output: titles saved before CleanText existed must not carry escapes.
-			flash := runewidth.Truncate(api.CleanText(m.flashMsg), max(1, w-2), "…")
+			flash := runewidth.Truncate(api.CleanText(notice), max(1, w-2), "…")
 			flashCol := max(1, (w-runewidth.StringWidth(flash))/2)
 			flashRow := max(1, h-1)
 			if m.hideFooter {
@@ -153,6 +156,13 @@ func (m ReaderModel) frameContent() string {
 
 	case stepError:
 		b.WriteString(m.centerText(fmt.Sprintf("Lỗi: %v", m.err)))
+		b.WriteString("\x1b[2B\r") // two rows below the message
+		hint := "[r] Thử lại  [⇧↑/⇧↓] Chap khác  [esc] Quay lại"
+		w, _ := m.screenSize()
+		if pad := (w - runewidth.StringWidth(hint)) / 2; pad > 0 {
+			fmt.Fprintf(&b, "\x1b[%dC", pad)
+		}
+		b.WriteString(dimStyle.Render(runewidth.Truncate(hint, max(1, w), "…")))
 		return b.String()
 	}
 
@@ -211,6 +221,7 @@ func (m ReaderModel) footerText(width int) string {
 		hints = append(hints, footerHint{"[→] Chap tiếp", 8})
 	}
 	hints = append(hints,
+		footerHint{"[số] Đến trang", 7},
 		footerHint{"[ctrl+e] Xuất CBZ", 6},
 		footerHint{"[ctrl+d] Lưu ảnh", 5},
 		footerHint{"[ctrl+h] Ẩn gợi ý", 7},
