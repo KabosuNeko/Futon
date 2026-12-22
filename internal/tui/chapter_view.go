@@ -231,7 +231,7 @@ func (m ChapterListModel) buildContent() (string, int) {
 		flashStyle := lipgloss.NewStyle().
 			Foreground(lipgloss.Color("3")).
 			Bold(true)
-		placed = placed + "\n" + flashStyle.Render(m.flashMsg)
+		placed = placed + "\n" + flashStyle.Render(runewidth.Truncate(m.flashMsg, w, "…"))
 	}
 
 	// Same rule as the search screen: a clipped list is worse than a notice.

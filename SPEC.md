@@ -44,6 +44,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **FR-S9**: Provider HTTP calls have a **10s timeout** and retry up to **2 times** on network errors or 5xx responses with incremental backoff.
 - **FR-S10**: The latest feed and filter results are **paged**: moving the cursor onto the last item loads the next page and appends it below (titles already listed are skipped); an empty page ends paging. Search results are not paged.
 - **FR-S12**: The result list shows **one row per result**, `Title (source)`: the same manga on two sources is two rows, and `enter` opens the row under the cursor.
+- **FR-S13**: Changing the query clears the old results at once, so `enter` never opens a title of the previous query; adding only spaces keeps them. The feed is never left blank: emptying the input, running `/lang` or `/update`, or coming back from a favorite opened with `/fav` loads the latest list again.
 - **FR-S11**: Provider errors are never masked: a failing filter request surfaces as that provider's error instead of silently falling back to the latest list, and a latest-updates page that parses to nothing is an error (the site markup changed).
 
 #### Per-provider limits
@@ -80,7 +81,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 
 - **FR-H1**: Every page flip (`→`/`l`, `←`/`h`) writes history to the RAM cache (does not block the UI).
 - **FR-H2**: Disk write is **debounced 2s** from the last save (timer resets on every save).
-- **FR-H3**: `esc` in the reader: flushes history immediately (does not wait for debounce).
+- **FR-H3**: `esc` in the reader: flushes history immediately (does not wait for debounce). Leaving before the page list has loaded keeps the saved position.
 - **FR-H4**: Removing an entry (`ctrl+d` in `/his`) flushes synchronously right away.
 - **FR-H8**: `ctrl+c` in the reader (or from the router while in the reader): saves + flushes history before quitting (prevents losing the last page position when exiting before the 2s debounce). Every other exit also flushes once the program returns: quitting from another screen, `SIGTERM`, and `SIGHUP` (closing the terminal window), which is caught to quit cleanly.
 - **FR-H10**: Several Futon windows share one history file: each flush re-reads it and keeps entries written by the other windows (the newer `updated_at` wins per manga); entries deleted or re-keyed in this window are not brought back. Flushes are serialized, and files are synced to disk before the atomic rename.
@@ -104,7 +105,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **FR-R2**: **Continuous chapter switching**: on the last page, `→` goes to the next chapter; on the first page, `←` goes to the previous chapter — no need to return to the list.
 - **FR-R10**: **Fast chapter jump**: `shift+↓` or `j` switches to the next chapter from any page; `shift+↑` or `k` to the previous one, in both modes (plain `↑`/`↓` only scroll, in webtoon mode). Both open the target chapter at its first page and use the preloaded next chapter when available.
 - **FR-R12**: **Webtoon mode** (`w` toggles, remembered in `userdata.json` as `reader_fit_width` and kept across chapters): pages are scaled to the terminal width, never beyond their native width, and shown through a window of terminal height. `↓`/`space`/wheel-down scroll half a screen; past the bottom they go to the next page (at its top); `↑`/wheel-up scroll back, and above the top go to the previous page **at its bottom**. `←`/`→` still change pages and `shift+↑`/`shift+↓` (or `j`/`k`) chapters. Each page is decoded and scaled once; a scroll only crops and encodes the visible window, and the previous window stays on screen until the new one is ready. The footer shows how far down the page the window is.
-- **FR-R13**: The footer never wraps: when the terminal is too narrow, the least important hints are dropped whole (page number, navigation and `esc` are kept). Flash messages are truncated to one row.
+- **FR-R13**: The footer never wraps: when the terminal is too narrow, the least important hints are dropped whole (page number, navigation and `esc` are kept). Flash messages are truncated to one row, on every screen.
 - **FR-R3**: Chapter preload: being within 3 pages of the end (0-based index `>= total-3`, checked on every page change and when a chapter opens, so resumes and short chapters count) automatically fetches the next chapter + **preloads the first 2 images**; if preload finished, switching chapters **does not refetch and does not wait** (zero waiting).
 - **FR-R4**: LRU image cache of **20 rendered images** (key = page index), evicts the oldest page; reset when entering a new chapter. Pre-renders at most 3 pages ahead that are not yet cached.
 - **FR-R5**: Download the current page with `ctrl+d` → `~/Downloads/Futon/`, filename `{Title}_{Chapter}_Pg{page}.{ext}` where `ext` matches the image data (jpg/png/webp/gif), sanitizes special characters, handles name collisions with `_1`...`_999` suffixes.

@@ -30,7 +30,12 @@ func (m ReaderModel) loadCurrentPage() (ReaderModel, []tea.Cmd) {
 }
 
 // saveHistoryCmd records page as the reading position of the open chapter.
+// Before the page list loads, page is not known yet and saving it would reset
+// the position to the first page.
 func (m ReaderModel) saveHistoryCmd(page int) tea.Cmd {
+	if m.total == 0 {
+		return nil
+	}
 	return saveHistoryCmd(m.mangaID, m.mangaTitle, m.providerName(), m.coverURL, m.chapterID, m.chapterNumber, page)
 }
 

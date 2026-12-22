@@ -236,17 +236,20 @@ func (m SearchModel) handleEnter() (SearchModel, tea.Cmd, bool) {
 		m.input.SetValue("")
 		if len(parts) < 2 || (parts[1] != "vi" && parts[1] != "en") {
 			m.systemMsg = "Dùng: /lang vi hoặc /lang en"
-			return m, nil, true
+			return m, m.reloadEmptyFeed(), true
 		}
 		m.setChapterLanguage(parts[1])
 		m.systemMsg = "Đã cài đặt ngôn ngữ chapter mặc định: " + parts[1]
 		lang := parts[1]
-		return m, saveUserDataCmd(func(ud *storage.UserData) { ud.ChapterLang = lang }), true
+		return m, tea.Batch(
+			saveUserDataCmd(func(ud *storage.UserData) { ud.ChapterLang = lang }),
+			m.reloadEmptyFeed(),
+		), true
 	}
 
 	if val == "/update" {
 		m.input.SetValue("")
-		return m, func() tea.Msg { return RequestUpdateMsg{} }, true
+		return m, tea.Batch(func() tea.Msg { return RequestUpdateMsg{} }, m.reloadEmptyFeed()), true
 	}
 
 	if newM, cmd, handled := m.selectCurrentItem(); handled {

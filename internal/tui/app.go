@@ -158,7 +158,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// A favorite/history entry from a source that was removed (e.g.
 			// OTruyen): its ID means nothing to the remaining providers.
 			m.search.systemMsg = fmt.Sprintf("Nguồn %s không còn được hỗ trợ.", msg.ProviderName)
-			return m, nil
+			return m, m.search.reloadEmptyFeed()
 		}
 		m.currentProvider = provider
 		m.chapter = NewChapterListModel(msg.MangaID, msg.Title, m.currentProvider)
@@ -182,7 +182,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case BackToSearchMsg:
 		m.state = stateSearch
-		return m, m.search.repaintCoverCmd()
+		return m, tea.Batch(m.search.reloadEmptyFeed(), m.search.repaintCoverCmd())
 
 	case ViewChapterMsg:
 		// Keep the reader choices across chapters: the previous reader holds

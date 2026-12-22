@@ -129,7 +129,7 @@ func fetchImage(ctx context.Context, rawURL, userAgent, referer string) (data []
 		return nil, false, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8")
+	req.Header.Set("Accept", "image/webp,image/png,image/jpeg,image/gif,*/*;q=0.8")
 	if referer != "" {
 		req.Header.Set("Referer", referer)
 	}
