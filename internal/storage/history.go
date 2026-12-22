@@ -23,7 +23,7 @@ type ReadHistory struct {
 }
 
 var (
-	historyMu     sync.RWMutex
+	historyMu     sync.Mutex
 	historyCache  map[string]ReadHistory // keyed by historyKey
 	historyLoaded bool
 	flushTimer    *time.Timer
@@ -52,31 +52,35 @@ func historyPath() (string, error) {
 	return filepath.Join(dir, "history.json"), nil
 }
 
+// readHistoryFile returns the saved entries, none when there is no file yet.
+func readHistoryFile() ([]ReadHistory, error) {
+	path, err := historyPath()
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("đọc file history: %w", err)
+	}
+	var entries []ReadHistory
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return nil, fmt.Errorf("parse history JSON: %w", err)
+	}
+	return entries, nil
+}
+
 func loadHistory() error {
 	if historyLoaded {
 		return nil
 	}
 
-	path, err := historyPath()
+	entries, err := readHistoryFile()
 	if err != nil {
 		return err
 	}
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			historyCache = make(map[string]ReadHistory)
-			historyLoaded = true
-			return nil
-		}
-		return fmt.Errorf("đọc file history: %w", err)
-	}
-
-	var entries []ReadHistory
-	if err := json.Unmarshal(data, &entries); err != nil {
-		return fmt.Errorf("parse history JSON: %w", err)
-	}
-
 	historyCache = make(map[string]ReadHistory, len(entries))
 	for _, e := range entries {
 		historyCache[historyKey(e.MangaID, e.Provider)] = e
@@ -212,16 +216,8 @@ func forgetHistory(key string) {
 // A missing or unreadable file leaves the cache as it is. Callers hold
 // historyMu.
 func mergeHistoryFromDisk() {
-	path, err := historyPath()
+	entries, err := readHistoryFile()
 	if err != nil {
-		return
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return
-	}
-	var entries []ReadHistory
-	if json.Unmarshal(data, &entries) != nil {
 		return
 	}
 	for _, e := range entries {

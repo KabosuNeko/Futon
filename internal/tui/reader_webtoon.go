@@ -41,10 +41,7 @@ type windowFrame struct {
 
 // viewRows is how many terminal rows the image may use.
 func (m ReaderModel) viewRows() int {
-	rows := m.height
-	if ts, err := imgrender.GetTerminalSize(); err == nil && ts.Rows > 0 {
-		rows = ts.Rows
-	}
+	_, rows := m.screenSize()
 	if !m.hideFooter {
 		rows -= 2 // flash + footer
 	}

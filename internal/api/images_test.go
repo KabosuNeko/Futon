@@ -81,8 +81,8 @@ func TestDownloadPageUsesChapterReferer(t *testing.T) {
 		if got := r.Header.Get("Referer"); got != "https://qq.example/truyen-tranh/x-chap-1" {
 			t.Errorf("Referer = %q", got)
 		}
-		if got := r.Header.Get("User-Agent"); got != defaultImageUserAgent {
-			t.Errorf("User-Agent = %q, want %q", got, defaultImageUserAgent)
+		if got := r.Header.Get("User-Agent"); got != defaultUserAgent {
+			t.Errorf("User-Agent = %q, want %q", got, defaultUserAgent)
 		}
 		w.Write([]byte(jpegMagic + "image-bytes"))
 	}))

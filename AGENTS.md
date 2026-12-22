@@ -76,6 +76,7 @@ internal/
     reader_webtoon.go # webtoon (fit-width) mode: scaled page, scroll window
     reader_download.go    # image download/render/save commands
     flash.go         # flash message helper
+    styles.go        # lipgloss styles shared by the screens
     *_test.go        # tests, named after the file they cover
     imgrender/       # Kitty / Sixel renderer selection
 ```

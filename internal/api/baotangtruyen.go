@@ -28,7 +28,7 @@ type BaoTangTruyenProvider struct {
 
 func NewBaoTangTruyenProvider() *BaoTangTruyenProvider {
 	return &BaoTangTruyenProvider{
-		baseURL:    strings.TrimRight(baotangtruyenBaseURL, "/"),
+		baseURL:    baotangtruyenBaseURL,
 		httpClient: &http.Client{Timeout: providerTimeout},
 	}
 }
@@ -80,15 +80,9 @@ func parseBaoTangList(doc *goquery.Document, selector string) []models.Manga {
 }
 
 func (p *BaoTangTruyenProvider) fetchList(ctx context.Context, endpoint, selector string) ([]models.Manga, error) {
-	resp, err := httpGet(ctx, p.httpClient, endpoint, browserUserAgent)
+	doc, err := getDoc(ctx, p.httpClient, endpoint)
 	if err != nil {
 		return nil, err
-	}
-	defer resp.Body.Close()
-
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("parse HTML: %w", err)
 	}
 	return parseBaoTangList(doc, selector), nil
 }
@@ -156,17 +150,9 @@ type btItemList struct {
 }
 
 func (p *BaoTangTruyenProvider) FetchChapters(ctx context.Context, mangaURL string) ([]models.Chapter, error) {
-	endpoint := resolveURL(p.baseURL, mangaURL)
-
-	resp, err := httpGet(ctx, p.httpClient, endpoint, browserUserAgent)
+	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.baseURL, mangaURL))
 	if err != nil {
 		return nil, err
-	}
-	defer resp.Body.Close()
-
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("parse HTML: %w", err)
 	}
 
 	var chapters []models.Chapter
@@ -202,40 +188,18 @@ func (p *BaoTangTruyenProvider) FetchChapters(ctx context.Context, mangaURL stri
 
 // lookupCover reads .col-image: the site's og:image is its logo.
 func (p *BaoTangTruyenProvider) lookupCover(ctx context.Context, mangaID string) (string, error) {
-	resp, err := httpGet(ctx, p.httpClient, resolveURL(p.baseURL, mangaID), browserUserAgent)
+	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.baseURL, mangaID))
 	if err != nil {
 		return "", err
-	}
-	defer resp.Body.Close()
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return "", fmt.Errorf("parse HTML: %w", err)
 	}
 	return pageCover(doc, ".col-image img"), nil
 }
 
 func (p *BaoTangTruyenProvider) FetchPages(ctx context.Context, chapterID string) ([]string, error) {
-	endpoint := resolveURL(p.baseURL, chapterID)
-
-	resp, err := httpGet(ctx, p.httpClient, endpoint, browserUserAgent)
+	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.baseURL, chapterID))
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
 
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("parse HTML: %w", err)
-	}
-
-	var urls []string
-	doc.Find(".reading-detail .page-chapter img").Each(func(i int, s *goquery.Selection) {
-		src, ok := imageSrc(s)
-		if !ok || src == "" {
-			return
-		}
-		urls = append(urls, src)
-	})
-
-	return urls, nil
+	return imageSrcs(doc.Find(".reading-detail .page-chapter img")), nil
 }

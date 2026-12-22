@@ -96,7 +96,7 @@ func TestCuuTruyenChaptersAndPages(t *testing.T) {
 	if strings.Join(pages, " ") != "https://ct.example/1/0.webp https://ct.example/1/1.webp" {
 		t.Errorf("pages = %v", pages)
 	}
-	if got := pageRefererFor(p, chapters[0].ID); got != cuutruyenBaseURL+"/truyen/blue-lock/1" {
+	if got := p.pageReferer(chapters[0].ID); got != cuutruyenBaseURL+"/truyen/blue-lock/1" {
 		t.Errorf("PageReferer = %q", got)
 	}
 }

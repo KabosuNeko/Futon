@@ -270,8 +270,6 @@ func (m *MangaDexProvider) FetchPages(ctx context.Context, chapterID string) ([]
 	return urls, nil
 }
 
-// ---- MangaDex API response types ----
-
 type mangadexListResponse struct {
 	Data  []mangadexManga `json:"data"`
 	Total int             `json:"total"`

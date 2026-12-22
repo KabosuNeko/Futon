@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -63,6 +64,25 @@ func resolveURL(baseURL, path string) string {
 	return strings.TrimRight(baseURL, "/") + "/" + strings.TrimPrefix(path, "/")
 }
 
+// getDoc fetches an HTML page as a browser would and parses it.
+func getDoc(ctx context.Context, client *http.Client, endpoint string) (*goquery.Document, error) {
+	resp, err := httpGet(ctx, client, endpoint, browserUserAgent)
+	if err != nil {
+		return nil, err
+	}
+	return parseDoc(resp)
+}
+
+// parseDoc parses and closes an HTML response.
+func parseDoc(resp *http.Response) (*goquery.Document, error) {
+	defer resp.Body.Close()
+	doc, err := goquery.NewDocumentFromReader(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("parse HTML: %w", err)
+	}
+	return doc, nil
+}
+
 // pageCover reads a manga's cover from its page: the image matching
 // selector, or the page's og:image when there is none. A source with a
 // selector gets no og:image fallback: it may be the site logo.
@@ -87,4 +107,15 @@ func imageSrc(s *goquery.Selection) (string, bool) {
 		return strings.TrimSpace(src), true
 	}
 	return "", false
+}
+
+// imageSrcs returns the URL of every image in s that has one.
+func imageSrcs(s *goquery.Selection) []string {
+	var urls []string
+	s.Each(func(_ int, img *goquery.Selection) {
+		if src, ok := imageSrc(img); ok {
+			urls = append(urls, src)
+		}
+	})
+	return urls
 }

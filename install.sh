@@ -3,7 +3,6 @@ set -euo pipefail
 
 REPO="KabosuNeko/Futon"
 
-# ---- Uninstall ----
 if [ "${1:-}" = "uninstall" ] || [ "${1:-}" = "--uninstall" ]; then
   echo "Removing futon from /usr/local/bin/ ..."
   sudo rm -f /usr/local/bin/futon
@@ -23,28 +22,24 @@ if [ "${1:-}" = "uninstall" ] || [ "${1:-}" = "--uninstall" ]; then
   exit 0
 fi
 
-# ---- Isolated work directory ----
 # Never download or extract in the caller's cwd: the archive contains an
 # assets/ directory and cleaning it up there would delete user files.
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
 cd "$WORKDIR"
 
-# ---- OS detection ----
 case "$(uname -s)" in
   Linux)  OS="linux"  ;;
   Darwin) OS="macOS"  ;;
   *)      echo "Unsupported OS: $(uname -s)"; exit 1 ;;
 esac
 
-# ---- Arch detection ----
 case "$(uname -m)" in
   x86_64)              ARCH="amd64" ;;
   aarch64|arm64)       ARCH="arm64" ;;
   *)                   echo "Unsupported architecture: $(uname -m)"; exit 1 ;;
 esac
 
-# ---- Fetch latest version ----
 echo "Fetching latest release info for $REPO ..."
 VERSION=$(curl -sL "https://api.github.com/repos/$REPO/releases/latest" \
   | grep '"tag_name"' \
@@ -59,14 +54,12 @@ fi
 
 echo "Latest version: $VERSION"
 
-# ---- Download ----
 FILENAME="futon_${VERSION}_${OS}_${ARCH}.tar.gz"
 URL="https://github.com/$REPO/releases/download/v${VERSION}/$FILENAME"
 
 echo "Downloading $URL ..."
 curl -L -o "$FILENAME" "$URL"
 
-# ---- Verify checksum ----
 CHECKSUM_URL="https://github.com/$REPO/releases/download/v${VERSION}/checksums.txt"
 echo "Downloading checksums from $CHECKSUM_URL ..."
 if ! curl -sfL -o checksums.txt "$CHECKSUM_URL"; then
@@ -98,18 +91,15 @@ fi
 
 echo "Checksum verified."
 
-# ---- Extract ----
 echo "Extracting $FILENAME ..."
 tar -xzf "$FILENAME"
 
-# ---- Install ----
 echo "Installing futon to /usr/local/bin/ ..."
 chmod +x futon
 # /usr/local/bin may not exist on macOS (Apple Silicon), create it first
 sudo mkdir -p /usr/local/bin
 sudo mv futon /usr/local/bin/
 
-# ---- Desktop entry & icon (Linux only) ----
 if [ "$OS" = "linux" ]; then
   if [ -f "assets/futon.desktop" ]; then
     echo "Installing desktop entry ..."

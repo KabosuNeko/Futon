@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/KabosuNeko/Futon/internal/api"
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 	"github.com/mattn/go-runewidth"
@@ -17,17 +16,14 @@ import (
 // cell renderer strips cursor positioning and graphics sequences embedded in a
 // View. The blank screen must stay non-empty: an empty View makes the renderer
 // shrink its cell buffer to zero height and emit a full-screen erase on every
-// frame, which would wipe the raw frame (verified against bubbletea v2.0.9).
+// frame, which would wipe the raw frame.
 func (m ReaderModel) View() tea.View {
 	return tea.NewView(m.blankScreen())
 }
 
 // blankScreen returns a space-filled screen sized to the terminal.
 func (m ReaderModel) blankScreen() string {
-	w, h := m.width, m.height
-	if ts, err := imgrender.GetTerminalSize(); err == nil && ts.Cols > 0 && ts.Rows > 0 {
-		w, h = ts.Cols, ts.Rows
-	}
+	w, h := m.screenSize()
 	return strings.Repeat(" ", max(1, w*h))
 }
 
@@ -123,19 +119,14 @@ func (m ReaderModel) frameContent() string {
 			b.WriteString(m.centeredImage(img))
 		}
 
-		w, h := m.width, m.height
-		if ts, err := imgrender.GetTerminalSize(); err == nil && ts.Cols > 0 && ts.Rows > 0 {
-			w, h = ts.Cols, ts.Rows
-		}
+		w, h := m.screenSize()
 
 		if !m.hideFooter {
 			rawFooter := m.footerText(w - 1)
 			footerRow := max(1, h)
 			footerCol := max(1, (w-runewidth.StringWidth(rawFooter))/2)
 
-			styledFooter := lipgloss.NewStyle().
-				Foreground(lipgloss.Color("8")).
-				Render(rawFooter)
+			styledFooter := dimStyle.Render(rawFooter)
 
 			b.WriteString(fmt.Sprintf("\x1b[%d;%dH", footerRow, footerCol))
 			b.WriteString(styledFooter)
@@ -150,10 +141,7 @@ func (m ReaderModel) frameContent() string {
 			if m.hideFooter {
 				flashRow = max(1, h)
 			}
-			styledFlash := lipgloss.NewStyle().
-				Foreground(lipgloss.Color("3")).
-				Bold(true).
-				Render(flash)
+			styledFlash := noticeStyle.Render(flash)
 			b.WriteString(fmt.Sprintf("\x1b[%d;%dH", flashRow, flashCol))
 			b.WriteString(styledFlash)
 		}
@@ -171,13 +159,9 @@ func (m ReaderModel) frameContent() string {
 	return b.String()
 }
 
-// Fall back to model dimensions if terminal query fails (e.g. non-TTY).
 func (m ReaderModel) centerText(text string) string {
 	text = api.CleanText(text) // raw output, see the flash above
-	w, h := m.width, m.height
-	if ts, err := imgrender.GetTerminalSize(); err == nil && ts.Cols > 0 && ts.Rows > 0 {
-		w, h = ts.Cols, ts.Rows
-	}
+	w, h := m.screenSize()
 	textWidth := runewidth.StringWidth(text)
 	col := max(1, (w-textWidth)/2)
 	row := max(1, h/2)
@@ -190,35 +174,22 @@ func (m ReaderModel) imageRows() int {
 	if !m.hideFooter {
 		return 0
 	}
-	if ts, err := imgrender.GetTerminalSize(); err == nil && ts.Rows > 0 {
-		return ts.Rows
-	}
-	return max(1, m.height)
+	_, h := m.screenSize()
+	return max(1, h)
 }
 
 // imageRect centers the image: its cell offset, and the cell size in pixels.
 func (m ReaderModel) imageRect(img imgrender.RenderedImage) (offsetX, offsetY, cellW, cellH int) {
-	ts, err := imgrender.GetTerminalSize()
-	if err != nil || ts.Cols <= 0 || ts.Rows <= 0 {
-		ts = imgrender.TerminalSize{Cols: m.width, Rows: m.height, PxW: m.width * 8, PxH: m.height * 16}
-	}
-	if ts.PxW <= 0 {
-		ts.PxW = ts.Cols * 8
-	}
-	if ts.PxH <= 0 {
-		ts.PxH = ts.Rows * 16
-	}
-
-	cellW = max(1, ts.PxW/ts.Cols)
-	cellH = max(1, ts.PxH/ts.Rows)
+	cols, rows := m.screenSize()
+	cellW, cellH = imgrender.CellSize()
 	cellsW := max(1, (img.WidthPx+cellW-1)/cellW)
 	cellsH := max(1, (img.HeightPx+cellH-1)/cellH)
-	offsetX = max(0, (ts.Cols-cellsW)/2)
+	offsetX = max(0, (cols-cellsW)/2)
 	reservedRows := 2
 	if m.hideFooter {
 		reservedRows = 0
 	}
-	offsetY = max(0, (ts.Rows-reservedRows-cellsH)/2)
+	offsetY = max(0, (rows-reservedRows-cellsH)/2)
 	return offsetX, offsetY, cellW, cellH
 }
 
