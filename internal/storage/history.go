@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -20,6 +21,38 @@ type ReadHistory struct {
 	ChapterNumber string `json:"chapter_number,omitempty"`
 	PageIndex     int    `json:"page_index"`
 	UpdatedAt     int64  `json:"updated_at"`
+	// ReadChapters are the chapters read to their last page. It is nil in an
+	// entry written before Futon kept them: there, every chapter before
+	// ChapterID counts as read.
+	ReadChapters []string `json:"read_chapters,omitzero"`
+	// ReadBefore keeps the ChapterID of such an entry once reading goes on.
+	ReadBefore string `json:"read_before,omitempty"`
+}
+
+// ReadUpTo is the chapter before which every chapter counts as read, or "".
+func (h ReadHistory) ReadUpTo() string {
+	if h.ReadChapters == nil {
+		return h.ChapterID
+	}
+	return h.ReadBefore
+}
+
+// addRead takes in the chapters that another copy of the same entry has as read.
+func (h *ReadHistory) addRead(other ReadHistory) {
+	if other.ReadChapters == nil {
+		return
+	}
+	if h.ReadChapters == nil {
+		h.ReadChapters = []string{}
+	}
+	for _, id := range other.ReadChapters {
+		if !slices.Contains(h.ReadChapters, id) {
+			h.ReadChapters = append(h.ReadChapters, id)
+		}
+	}
+	if h.ReadBefore == "" {
+		h.ReadBefore = other.ReadBefore
+	}
 }
 
 var (
@@ -103,7 +136,12 @@ func SaveHistory(mangaID, mangaTitle, provider, coverURL, chapterID, chapterNumb
 		return err
 	}
 
+	read, readBefore := []string{}, ""
 	if old, ok := lookupHistory(mangaID, provider); ok {
+		readBefore = old.ReadUpTo()
+		if old.ReadChapters != nil {
+			read = old.ReadChapters
+		}
 		if mangaTitle == "" {
 			mangaTitle = old.MangaTitle
 		}
@@ -127,8 +165,30 @@ func SaveHistory(mangaID, mangaTitle, provider, coverURL, chapterID, chapterNumb
 		ChapterNumber: chapterNumber,
 		PageIndex:     pageIndex,
 		UpdatedAt:     time.Now().Unix(),
+		ReadChapters:  read,
+		ReadBefore:    readBefore,
 	}
 
+	scheduleFlush()
+	return nil
+}
+
+// MarkChapterRead records that a chapter of a manga in history was read to
+// its last page.
+func MarkChapterRead(mangaID, provider, chapterID string) error {
+	historyMu.Lock()
+	defer historyMu.Unlock()
+
+	if err := loadHistory(); err != nil {
+		return err
+	}
+	h, ok := lookupHistory(mangaID, provider)
+	if !ok || slices.Contains(h.ReadChapters, chapterID) {
+		return nil
+	}
+	h.ReadBefore = h.ReadUpTo()
+	h.ReadChapters = append(h.ReadChapters, chapterID)
+	historyCache[historyKey(h.MangaID, h.Provider)] = h
 	scheduleFlush()
 	return nil
 }
@@ -214,6 +274,7 @@ func forgetHistory(key string) {
 
 // mergeHistoryFromDisk takes in entries that another Futon window wrote since
 // this one loaded the file: missing ones, and newer ones for the same manga.
+// Chapters read in either window stay read.
 // A missing or unreadable file leaves the cache as it is. Callers hold
 // historyMu.
 func mergeHistoryFromDisk() {
@@ -226,9 +287,12 @@ func mergeHistoryFromDisk() {
 		if at, deleted := historyDeleted[key]; deleted && e.UpdatedAt <= at {
 			continue
 		}
-		if cur, ok := historyCache[key]; !ok || e.UpdatedAt > cur.UpdatedAt {
-			historyCache[key] = e
+		cur, ok := historyCache[key]
+		if ok && cur.UpdatedAt >= e.UpdatedAt {
+			cur, e = e, cur
 		}
+		e.addRead(cur)
+		historyCache[key] = e
 	}
 }
 

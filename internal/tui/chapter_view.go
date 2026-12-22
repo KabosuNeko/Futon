@@ -68,10 +68,10 @@ func (m ChapterListModel) buildContent() (string, int) {
 		contentLines = append(contentLines, dimStyle.Italic(true).Render("󰅚 Không có chapter nào."))
 	} else {
 		history, hasHistory := m.history, m.history != nil
-		// History keeps only the last chapter read: the ones before it count as read.
 		readBefore := -1
 		if hasHistory {
-			readBefore = slices.IndexFunc(m.chapters, func(ch models.Chapter) bool { return ch.ID == history.ChapterID })
+			upTo := history.ReadUpTo()
+			readBefore = slices.IndexFunc(m.chapters, func(ch models.Chapter) bool { return ch.ID == upTo })
 		}
 
 		viewportEnd := min(len(m.chapters), m.viewportStart+visible)
@@ -101,7 +101,7 @@ func (m ChapterListModel) buildContent() (string, int) {
 			if ch.Number != "" {
 				label = fmt.Sprintf("Ch. %s - %s", ch.Number, title)
 			}
-			isRead := i < readBefore
+			isRead := i < readBefore || hasHistory && slices.Contains(history.ReadChapters, ch.ID)
 			if isRead {
 				label = "✓ " + label // the mark, not only the color, says it was read
 			}
