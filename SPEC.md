@@ -167,8 +167,8 @@ The keybindings table in `README.md` is the user-facing source of truth; FR-R1/F
 
 ## 7. Platform
 
-- **Language**: Go ≥ 1.26 (minimum in `go.mod`; releases are built with the latest stable Go); build/test commands live in `AGENTS.md`.
-- **Release**: GoReleaser — Linux + macOS × amd64 + arm64; `v*` tags; version injected into the binary (`main.Version`). `go install github.com/KabosuNeko/Futon/cmd/futon@latest` builds a `dev` version named `futon`.
+- **Language**: Go ≥ 1.26 (minimum in `go.mod`; releases are built with the latest stable Go); build/test commands live in `AGENTS.md`. `go install github.com/KabosuNeko/Futon/cmd/futon@latest` builds a `dev` version named `futon`.
+- **Release**: GoReleaser — Linux + macOS × amd64 + arm64; `v*` tags; version injected into the binary (`main.Version`).
 - **Supported terminals**: Kitty, WezTerm, Ghostty, kwi, Warp (Kitty graphics); foot, iTerm2, Konsole, Windows Terminal, VS Code (with images enabled), Rio, Contour, mintty, mlterm, XTerm (Sixel); tmux (built with Sixel) and zellij on top of a Sixel terminal. No images: Alacritty, GNOME Terminal and other VTE terminals, plain st.
 
 ## 8. Architecture Constraints
