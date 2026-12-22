@@ -86,7 +86,7 @@ Chap đã đọc có dấu ✓, chap đang đọc dở có nhãn. Gõ số rồi
 </tr>
 </table>
 
-- **Xuất CBZ**: <kbd>Ctrl</kbd> <kbd>E</kbd> một chap, <kbd>Ctrl</kbd> <kbd>A</kbd> cả bộ (có tiến độ, <kbd>Esc</kbd> để hủy). File kèm `ComicInfo.xml` (tên truyện, số chap).
+- **Xuất CBZ**: <kbd>Ctrl</kbd> <kbd>E</kbd> một chap, <kbd>Ctrl</kbd> <kbd>A</kbd> cả bộ (có tiến độ, bỏ qua chap đã xuất, <kbd>Esc</kbd> để hủy). File kèm `ComicInfo.xml` (tên truyện, số chap).
 - **Bộ lọc**: `/f` lọc theo trạng thái, thể loại và cách sắp xếp. Xuống cuối danh sách là tự tải trang tiếp.
 - **Nguồn**: `/src` bật tắt từng nguồn. `/lang vi|en` chọn ngôn ngữ chap MangaDex.
 - **Nhiều cửa sổ**: mở bao nhiêu Futon cũng được, lịch sử đọc gộp chung.
@@ -114,7 +114,7 @@ Linux và macOS, amd64 và arm64. Sau đó gõ `futon`.
 <summary><b>Build từ source, binary, gỡ cài đặt</b></summary>
 
 ```bash
-go install github.com/KabosuNeko/Futon/cmd@latest    # Go 1.26 trở lên
+go install github.com/KabosuNeko/Futon/cmd/futon@latest    # Go 1.26 trở lên
 ```
 
 Binary có sẵn ở [Releases](https://github.com/KabosuNeko/Futon/releases).

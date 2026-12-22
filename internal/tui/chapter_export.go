@@ -62,6 +62,7 @@ func exportChapterCmd(provider api.MangaProvider, chapterID, mangaTitle, chapter
 type batchExportMsg struct {
 	mangaID  string
 	done     int
+	skipped  int // already exported
 	failed   []string
 	total    int
 	destDir  string
@@ -72,7 +73,8 @@ type batchExportMsg struct {
 }
 
 // exportAllChaptersCmd exports every chapter into ~/Downloads/Futon/{Title}/,
-// streaming one batchExportMsg per chapter. Cancelling ctx stops it after the
+// streaming one batchExportMsg per chapter. Chapters exported before are
+// skipped, so a cancelled export can continue. Cancelling ctx stops it after the
 // chapter in progress.
 func exportAllChaptersCmd(ctx context.Context, mangaID string, provider api.MangaProvider, mangaTitle string, chapters []models.Chapter) tea.Cmd {
 	return func() tea.Msg {
@@ -95,6 +97,10 @@ func exportAllChaptersCmd(ctx context.Context, mangaID string, provider api.Mang
 			// names ignore case.
 			fileKey := func(label string) string { return strings.ToLower(export.FileStem(mangaTitle, label)) }
 			used := make(map[string]bool, len(chapters))
+			sameName := make(map[string]int, len(chapters))
+			for _, ch := range chapters {
+				sameName[fileKey(chapterLabel(ch))]++
+			}
 			for _, ch := range chapters {
 				if ctx.Err() != nil {
 					break
@@ -104,6 +110,14 @@ func exportAllChaptersCmd(ctx context.Context, mangaID string, provider api.Mang
 					label = fmt.Sprintf("%s_%d", chapterLabel(ch), n)
 				}
 				used[fileKey(label)] = true
+				// A numbered duplicate may be another chapter's file by now.
+				if sameName[fileKey(chapterLabel(ch))] == 1 {
+					if _, err := os.Stat(filepath.Join(mangaDir, export.FileStem(mangaTitle, label)+".cbz")); err == nil {
+						progress.skipped++
+						updates <- progress
+						continue
+					}
+				}
 				_, err := exportChapterCBZ(ctx, provider, ch.ID, mangaTitle, label, mangaDir)
 				if ctx.Err() != nil {
 					break
@@ -141,17 +155,20 @@ func (m ChapterListModel) handleBatchExport(msg batchExportMsg) (tea.Model, tea.
 		return m, msg.next // an export of a manga no longer shown; let it drain
 	}
 	if !msg.final {
-		m.flashMsg = fmt.Sprintf("Đang xuất %d/%d chapters ra CBZ... [esc] Hủy", msg.done+len(msg.failed), msg.total)
+		m.flashMsg = fmt.Sprintf("Đang xuất %d/%d chapters ra CBZ... [esc] Hủy", msg.done+msg.skipped+len(msg.failed), msg.total)
 		return m, msg.next
 	}
 
 	m.cancelExport = nil
 	dir := export.ShortPath(msg.destDir)
+	if msg.skipped > 0 {
+		dir += fmt.Sprintf(" (bỏ qua %d đã có)", msg.skipped)
+	}
 	switch {
 	case msg.err != nil:
 		m.flashMsg = fmt.Sprintf("Lỗi xuất toàn bộ CBZ: %v", msg.err)
 	case msg.canceled:
-		m.flashMsg = fmt.Sprintf("Đã hủy xuất CBZ (%d/%d chapters xong)", msg.done, msg.total)
+		m.flashMsg = fmt.Sprintf("Đã hủy xuất CBZ (%d/%d chapters xong)", msg.done+msg.skipped, msg.total)
 	case len(msg.failed) > 0:
 		// Offline, every chapter fails; a full list would push the screen apart.
 		failed := strings.Join(msg.failed[:min(5, len(msg.failed))], ", ")
