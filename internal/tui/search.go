@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -316,9 +317,16 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			m.coverLoading = false
 			return m, nil
 		}
+		// The final search results are re-ordered: follow the manga the cursor
+		// was moved to. An untouched cursor stays on the best match.
+		if onFeed && m.cursor > 0 && m.cursor < len(m.results) {
+			at := m.results[m.cursor]
+			m.cursor = max(0, slices.IndexFunc(msg.Manga, func(r models.Manga) bool { return r.Provider == at.Provider && r.ID == at.ID }))
+		}
 		m.results = msg.Manga
 		if onFeed {
 			m.err = nil
+			m.adjustViewport()
 		}
 		return m, m.updateFocusedCover()
 
@@ -331,7 +339,7 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			if msg.coverURL == "" {
 				return m, m.lookupCover(focused)
 			}
-			return m, fetchAndRenderCoverCmd(m.renderer, m.providerByName(focused.Provider), msg.mangaID, msg.coverURL, m.previewBox())
+			return m, fetchAndRenderCoverCmd(m.providerByName(focused.Provider), msg.mangaID, msg.coverURL, m.previewBox())
 		}
 		return m, nil
 
@@ -365,6 +373,10 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			return m, tea.Raw(m.coverSequence(msg.key))
 		}
 		return m, nil
+
+	case rendererMsg:
+		m.renderer = msg.renderer
+		return m, m.updateFocusedCover()
 
 	case noticeMsg:
 		m.systemMsg = string(msg)

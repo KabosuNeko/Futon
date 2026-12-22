@@ -10,7 +10,7 @@ type EntryFix func(provider, mangaID, chapterID string) (newProvider, newMangaID
 // MigrateEntries rewrites favorites and reading history with fix, e.g. after
 // a source is merged into another. It is idempotent and only writes files
 // that changed. When two history entries collapse onto one key, the most
-// recently read wins.
+// recently read wins and takes the read chapters of both.
 func MigrateEntries(fix EntryFix) error {
 	if err := migrateFavorites(fix); err != nil {
 		return err
@@ -60,6 +60,17 @@ func migrateHistory(fix EntryFix) error {
 	migrated := make(map[string]ReadHistory, len(historyCache))
 	for oldKey, e := range historyCache {
 		p, id, ch := fix(e.Provider, e.MangaID, e.ChapterID)
+		fixRead := func(chapterID string) string {
+			_, _, fixed := fix(e.Provider, e.MangaID, chapterID)
+			changed = changed || fixed != chapterID
+			return fixed
+		}
+		for i, c := range e.ReadChapters {
+			e.ReadChapters[i] = fixRead(c)
+		}
+		if e.ReadBefore != "" {
+			e.ReadBefore = fixRead(e.ReadBefore)
+		}
 		if p != e.Provider || id != e.MangaID || ch != e.ChapterID {
 			e.Provider, e.MangaID, e.ChapterID = p, id, ch
 			changed = true
@@ -71,8 +82,9 @@ func migrateHistory(fix EntryFix) error {
 		if old, ok := migrated[key]; ok {
 			changed = true
 			if old.UpdatedAt >= e.UpdatedAt {
-				continue
+				old, e = e, old
 			}
+			e.addRead(old)
 		}
 		migrated[key] = e
 	}

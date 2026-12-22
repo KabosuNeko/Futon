@@ -308,11 +308,17 @@ func (p *TruyenQQProvider) lookupCover(ctx context.Context, mangaID string) (str
 	return pageCover(doc, ""), nil
 }
 
+// truyenqqBannerPath marks the site's own banner, sometimes put before the
+// first page of a chapter.
+const truyenqqBannerPath = "/template/frontend/images/banner/"
+
 func (p *TruyenQQProvider) FetchPages(ctx context.Context, chapterID string) ([]string, error) {
 	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.base(), chapterID))
 	if err != nil {
 		return nil, err
 	}
 
-	return imageSrcs(doc.Find(".page-chapter img")), nil
+	return slices.DeleteFunc(imageSrcs(doc.Find(".page-chapter img")), func(src string) bool {
+		return strings.Contains(src, truyenqqBannerPath)
+	}), nil
 }

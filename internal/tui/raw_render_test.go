@@ -261,14 +261,16 @@ func TestReaderResizeRepaintsEqualFrame(t *testing.T) {
 }
 
 func TestClearScreenCmdEmitsRaw(t *testing.T) {
-	payload := collectRawPayloads(clearScreenCmd())
-	if !strings.Contains(payload, kittyClearSeq) {
+	m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
+	deleteSeq := m.renderer.Clear()
+	payload := collectRawPayloads(m.clearScreenCmd())
+	if !strings.Contains(payload, deleteSeq) {
 		t.Errorf("clearScreenCmd payload missing image delete, got %q", payload)
 	}
 	if !strings.Contains(payload, "\x1b[H\x1b[2J") {
 		t.Errorf("clearScreenCmd payload missing clear+home, got %q", payload)
 	}
-	if strings.Index(payload, kittyClearSeq) > strings.Index(payload, "\x1b[H\x1b[2J") {
+	if strings.Index(payload, deleteSeq) > strings.Index(payload, "\x1b[H\x1b[2J") {
 		t.Errorf("image delete must precede the clear, got %q", payload)
 	}
 }

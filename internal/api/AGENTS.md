@@ -26,6 +26,7 @@
 
 - MangaDex image requests (pages and covers) use `User-Agent: Futon-App/1.0 (https://github.com/KabosuNeko/Futon)` (a browser UA gets a bot challenge page) and **no** `Referer` header on pages to avoid placeholder responses.
 - Providers declare image headers by implementing the optional `coverReferer`, `pageReferer(chapterID)` and `imageUserAgent` methods (see `images.go`); never switch on provider names. They also implement `lookupCover(ctx, mangaID)`, which finds the cover of a favorite/history entry saved without one (`api.LookupCover`). Chapter IDs may be paths, so the page Referer is built from the current mirror.
+- The reader lists pages with `api.ReaderPages` and downloads them with `api.DownloadReaderPage`: a source with reduced images (`readerPager`, MangaDex data-saver) serves those there, and originals through `FetchPages`. Anything that is saved to disk uses `FetchPages`. MangaDex@Home downloads are reported through the optional `imageReporter`.
 - Reader downloads and CBZ export share `api.DownloadPage` / `api.DownloadChapterPages`, so both paths send the same headers and the same retry policy (3 attempts on network errors, 5xx, 429).
 
 ## Fixing or adding a provider

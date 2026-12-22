@@ -72,7 +72,7 @@ Chap đã đọc có dấu ✓, chap đang đọc dở có nhãn. Gõ số rồi
 #### Lịch sử
 <img src="https://github.com/user-attachments/assets/10836eb0-7130-47ee-ab0f-ca28659c7cc4" alt="Lịch sử đọc" width="100%" />
 
-<kbd>Enter</kbd> mở thẳng chap và trang đang đọc dở.
+<kbd>Enter</kbd> mở thẳng chap và trang đang đọc dở. `futon continue` mở luôn truyện đọc gần nhất.
 
 </td>
 <td width="50%" valign="top">
@@ -136,7 +136,15 @@ Cần terminal vẽ được ảnh bằng Kitty Graphics Protocol hoặc Sixel:
 | **Sixel, cần bật** | [Windows Terminal](https://github.com/microsoft/terminal) từ 1.22 (chạy Futon trong WSL), [VS Code](https://code.visualstudio.com/) (`terminal.integrated.enableImages`), [XTerm](https://invisible-island.net/xterm/) (build với `--enable-sixel`) |
 | **Không hiện ảnh** | Alacritty, GNOME Terminal và các terminal dựa trên VTE (Ptyxis, Tilix...), st bản gốc (cần patch sixel) |
 
-Ép protocol bằng `FUTON_RENDERER=kitty` hoặc `FUTON_RENDERER=sixel`. Trong tmux (build với `--enable-sixel`) hoặc zellij, Futon dùng Sixel vì hai cái này không chuyển tiếp Kitty protocol, nên terminal bên ngoài cũng phải có Sixel.
+Ép protocol bằng `FUTON_RENDERER=kitty` hoặc `FUTON_RENDERER=sixel`. Futon tự hỏi terminal hỗ trợ gì khi mở, và báo nếu không hiện được ảnh.
+
+Trong tmux trên Kitty hoặc Ghostty, thêm dòng này vào `~/.tmux.conf`:
+
+```
+set -g allow-passthrough on
+```
+
+Trên terminal Sixel, tmux phải build với `--enable-sixel`. zellij chỉ hiện ảnh trên terminal Sixel.
 
 ## Phím
 
@@ -159,8 +167,9 @@ Cần terminal vẽ được ảnh bằng Kitty Graphics Protocol hoặc Sixel:
 |---|---|---|---|
 | <kbd>→</kbd> <kbd>l</kbd> / <kbd>←</kbd> <kbd>h</kbd> | Trang sau / trước | <kbd>w</kbd> | Webtoon: vừa chiều ngang, cuộn bằng <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Space</kbd> hoặc chuột (được nhớ) |
 | <kbd>Shift</kbd> <kbd>↓</kbd> <kbd>j</kbd> / <kbd>Shift</kbd> <kbd>↑</kbd> <kbd>k</kbd> | Chap sau / trước | <kbd>Ctrl</kbd> <kbd>H</kbd> | Ẩn hiện gợi ý phím (được nhớ) |
-| <kbd>Ctrl</kbd> <kbd>D</kbd> | Lưu trang đang xem | <kbd>r</kbd> | Tải lại trang lỗi |
-| <kbd>Ctrl</kbd> <kbd>E</kbd> | Xuất chap ra CBZ | <kbd>Esc</kbd> | Về danh sách chap |
+| <kbd>Ctrl</kbd> <kbd>D</kbd> | Lưu trang đang xem (ảnh gốc) | <kbd>r</kbd> | Tải lại khi lỗi |
+| <kbd>Ctrl</kbd> <kbd>E</kbd> | Xuất chap ra CBZ | số + <kbd>Enter</kbd> | Đến trang |
+| | | <kbd>Esc</kbd> | Về danh sách chap |
 
 ## Nguồn
 

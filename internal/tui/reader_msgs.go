@@ -52,6 +52,9 @@ func (m ReaderModel) handleDownloadProgress(msg downloadProgressMsg) (ReaderMode
 	if msg.index < 0 || msg.index >= len(m.imageData) {
 		return m, nil
 	}
+	if len(msg.urls) == len(m.urls) {
+		m.urls = msg.urls
+	}
 	if msg.err != nil {
 		// One bad page must not end the chapter: mark it and keep going.
 		delete(m.downloading, msg.index)
@@ -152,9 +155,15 @@ func (m ReaderModel) handleImageSaved(msg imageSavedMsg) (ReaderModel, tea.Cmd) 
 func (m ReaderModel) handleWindowSize(msg tea.WindowSizeMsg) (ReaderModel, tea.Cmd) {
 	m.width = msg.Width
 	m.height = msg.Height
-	m.resetImageCache() // pages are rendered for the terminal size
 	// The renderer erases on resize: repaint even an equal frame, in full.
 	m.lastFrame, m.lastPage = "", image.Rectangle{}
+	return m.renderAgain()
+}
+
+// renderAgain drops the rendered pages, which fit one terminal size and
+// renderer, and renders the page on screen.
+func (m ReaderModel) renderAgain() (ReaderModel, tea.Cmd) {
+	m.resetImageCache()
 	if m.step == stepRead && m.validCurrentImage() {
 		m.isLoading = true
 		return m, m.renderCmd(m.currentIdx)

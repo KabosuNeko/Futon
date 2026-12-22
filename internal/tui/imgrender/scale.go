@@ -7,6 +7,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"sync/atomic"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -86,19 +87,31 @@ func cellPixels(ts TerminalSize) (w, h int) {
 func CellSize() (w, h int) { return cellPixels(currentTerminal()) }
 
 // currentTerminal is the terminal size with nothing left unknown: 80x24 cells
-// of 8x16 pixels where the terminal does not say.
+// of 8x16 pixels where neither the system nor the terminal says.
 func currentTerminal() TerminalSize {
 	ts, err := GetTerminalSize()
 	if err != nil || ts.Cols <= 0 || ts.Rows <= 0 {
 		ts = TerminalSize{Cols: 80, Rows: 24}
 	}
-	if ts.PxW <= 0 {
-		ts.PxW = ts.Cols * 8
-	}
-	if ts.PxH <= 0 {
-		ts.PxH = ts.Rows * 16
+	if ts.PxW <= 0 || ts.PxH <= 0 {
+		cell := image.Pt(8, 16)
+		if p := reportedCell.Load(); p != nil {
+			cell = *p
+		}
+		ts.PxW, ts.PxH = ts.Cols*cell.X, ts.Rows*cell.Y
 	}
 	return ts
+}
+
+// reportedCell is the cell size the terminal gave when asked.
+var reportedCell atomic.Pointer[image.Point]
+
+// SetCellSize records the cell size the terminal reported. It is used only
+// where the system does not know the size of the window in pixels.
+func SetCellSize(w, h int) {
+	if w > 0 && h > 0 {
+		reportedCell.Store(&image.Point{X: w, Y: h})
+	}
 }
 
 // ScaleToWidth decodes imgData and scales it to the terminal width for

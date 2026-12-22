@@ -1,14 +1,18 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/KabosuNeko/Futon/internal/models"
 )
@@ -122,7 +126,7 @@ func (m *MangaDexProvider) Search(ctx context.Context, query string) ([]models.M
 		batch, total, err := m.list(ctx, params)
 		if err != nil {
 			// Later pages are a bonus; keep what the first ones returned.
-			if len(all) > 0 && ctx.Err() == nil {
+			if len(all) > 0 && !errors.Is(ctx.Err(), context.Canceled) {
 				return all, nil
 			}
 			return nil, err
@@ -283,23 +287,75 @@ func (m *MangaDexProvider) lookupCover(ctx context.Context, mangaID string) (str
 	return result.Data.toManga().CoverURL, nil
 }
 
+// FetchPages lists the original images of a chapter.
 func (m *MangaDexProvider) FetchPages(ctx context.Context, chapterID string) ([]string, error) {
-	endpoint := fmt.Sprintf(
-		"%s/at-home/server/%s",
-		mangadexBaseURL,
-		url.PathEscape(chapterID),
-	)
-
-	var result mangadexAtHomeResponse
-	if err := m.getJSON(ctx, endpoint, &result); err != nil {
+	atHome, err := m.atHome(ctx, chapterID)
+	if err != nil {
 		return nil, err
 	}
+	return atHome.urls("data", atHome.Chapter.Data), nil
+}
 
-	urls := make([]string, len(result.Chapter.Data))
-	for i, filename := range result.Chapter.Data {
-		urls[i] = fmt.Sprintf("%s/data/%s/%s", result.BaseURL, result.Chapter.Hash, filename)
+// readerPages lists the reduced images: the originals are PNGs of 1 to 3 MB
+// and wider than most terminals show.
+func (m *MangaDexProvider) readerPages(ctx context.Context, chapterID string) ([]string, error) {
+	atHome, err := m.atHome(ctx, chapterID)
+	if err != nil {
+		return nil, err
 	}
-	return urls, nil
+	if len(atHome.Chapter.DataSaver) == 0 {
+		return atHome.urls("data", atHome.Chapter.Data), nil
+	}
+	return atHome.urls("data-saver", atHome.Chapter.DataSaver), nil
+}
+
+func (m *MangaDexProvider) atHome(ctx context.Context, chapterID string) (mangadexAtHomeResponse, error) {
+	var result mangadexAtHomeResponse
+	err := m.getJSON(ctx, fmt.Sprintf("%s/at-home/server/%s", mangadexBaseURL, url.PathEscape(chapterID)), &result)
+	return result, err
+}
+
+func (r mangadexAtHomeResponse) urls(quality string, files []string) []string {
+	urls := make([]string, len(files))
+	for i, filename := range files {
+		urls[i] = fmt.Sprintf("%s/%s/%s/%s", r.BaseURL, quality, r.Chapter.Hash, filename)
+	}
+	return urls
+}
+
+// mangadexReportURL is overridable in tests.
+var mangadexReportURL = "https://api.mangadex.network/report"
+
+// reportImage tells MangaDex how a MangaDex@Home node did, which it requires
+// of clients: https://api.mangadex.org/docs/04-chapter/retrieving-chapter/
+// Images from mangadex.org itself are not reported. A lost report is fine.
+func (m *MangaDexProvider) reportImage(imageURL string, res imageResult, took time.Duration) {
+	u, err := url.Parse(imageURL)
+	if err != nil || u.Scheme != "https" || strings.Contains(u.Host, "mangadex.org") {
+		return
+	}
+	body, err := json.Marshal(map[string]any{
+		"url":      imageURL,
+		"success":  res.data != nil,
+		"cached":   res.cached,
+		"bytes":    res.bytes,
+		"duration": took.Milliseconds(),
+	})
+	if err != nil {
+		return
+	}
+	endpoint := mangadexReportURL
+	go func() {
+		req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+		if err != nil {
+			return
+		}
+		req.Header.Set("User-Agent", mangadexImageUserAgent)
+		req.Header.Set("Content-Type", "application/json")
+		if resp, err := m.httpClient.Do(req); err == nil {
+			resp.Body.Close()
+		}
+	}()
 }
 
 type mangadexListResponse struct {
@@ -422,6 +478,7 @@ type mangadexAtHomeResponse struct {
 }
 
 type mangadexAtHomeChapter struct {
-	Hash string   `json:"hash"`
-	Data []string `json:"data"`
+	Hash      string   `json:"hash"`
+	Data      []string `json:"data"`
+	DataSaver []string `json:"dataSaver"`
 }

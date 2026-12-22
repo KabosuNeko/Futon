@@ -88,9 +88,9 @@ type pagesLoadedMsg struct {
 	Err       error
 }
 
-func fetchPagesCmd(p api.MangaProvider, chapterID string) tea.Cmd {
+func fetchPagesCmd(ctx context.Context, p api.MangaProvider, chapterID string) tea.Cmd {
 	return func() tea.Msg {
-		urls, err := p.FetchPages(context.Background(), chapterID)
+		urls, err := api.ReaderPages(ctx, p, chapterID)
 		return pagesLoadedMsg{ChapterID: chapterID, URLs: urls, Err: err}
 	}
 }

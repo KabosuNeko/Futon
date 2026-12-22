@@ -141,7 +141,7 @@ func TestReaderRawFrameOrderingEndToEnd(t *testing.T) {
 	// Leaving the reader (esc) must delete images and clear before the next
 	// screen is rendered.
 	p.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
-	waitForOutput(t, out, kittyClearSeq+"\x1b[H\x1b[2J", 5*time.Second)
+	waitForOutput(t, out, imgrender.New().Clear()+"\x1b[H\x1b[2J", 5*time.Second)
 }
 
 // coverProbeModel runs a SearchModel without its Init (which would hit the
