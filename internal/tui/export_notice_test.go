@@ -35,6 +35,7 @@ func TestClearFlashReachesHiddenScreens(t *testing.T) {
 	m := staleApp(t)
 	m.search.flashMsg, m.chapter.flashMsg = "a", "b"
 	m.state = stateReader
+	m.reader = NewReaderModel("m1", "Title", "c1", "1", nil, 0, 0, nil)
 	m, _ = sendApp(m, clearFlashMsg{})
 	if m.search.flashMsg != "" || m.chapter.flashMsg != "" {
 		t.Errorf("flash left on hidden screens: %q, %q", m.search.flashMsg, m.chapter.flashMsg)

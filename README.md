@@ -136,7 +136,15 @@ Cần terminal vẽ được ảnh bằng Kitty Graphics Protocol hoặc Sixel:
 | **Sixel, cần bật** | [Windows Terminal](https://github.com/microsoft/terminal) từ 1.22 (chạy Futon trong WSL), [VS Code](https://code.visualstudio.com/) (`terminal.integrated.enableImages`), [XTerm](https://invisible-island.net/xterm/) (build với `--enable-sixel`) |
 | **Không hiện ảnh** | Alacritty, GNOME Terminal và các terminal dựa trên VTE (Ptyxis, Tilix...), st bản gốc (cần patch sixel) |
 
-Ép protocol bằng `FUTON_RENDERER=kitty` hoặc `FUTON_RENDERER=sixel`. Trong tmux (build với `--enable-sixel`) hoặc zellij, Futon dùng Sixel vì hai cái này không chuyển tiếp Kitty protocol, nên terminal bên ngoài cũng phải có Sixel.
+Ép protocol bằng `FUTON_RENDERER=kitty` hoặc `FUTON_RENDERER=sixel`. Futon tự hỏi terminal hỗ trợ gì khi mở, và báo nếu không hiện được ảnh.
+
+Trong tmux trên Kitty hoặc Ghostty, thêm dòng này vào `~/.tmux.conf`:
+
+```
+set -g allow-passthrough on
+```
+
+Trên terminal Sixel, tmux phải build với `--enable-sixel`. zellij chỉ hiện ảnh trên terminal Sixel.
 
 ## Phím
 

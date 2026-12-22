@@ -79,6 +79,7 @@ type ReaderModel struct {
 	// the error on that page only and `r` retries it.
 	failed           map[int]error
 	renderer         imgrender.Renderer
+	frames           *frameOrder
 	downloaded       int
 	total            int
 	step             readerStep
@@ -137,6 +138,7 @@ func NewReaderModel(mangaID, mangaTitle, chapterID, chapterNumber string, allCha
 		startPage:     startPage,
 		provider:      provider,
 		renderer:      imgrender.New(),
+		frames:        new(frameOrder),
 		imageCache:    make(map[int]imgrender.RenderedImage),
 		downloading:   make(map[int]struct{}),
 		failed:        make(map[int]error),
@@ -209,6 +211,15 @@ func (m ReaderModel) update(msg tea.Msg) (ReaderModel, tea.Cmd) {
 		return m, nil
 	case tea.WindowSizeMsg:
 		return m.handleWindowSize(msg)
+	case rendererMsg:
+		m.renderer = msg.renderer
+		for i := range m.failed {
+			if len(m.imageData[i]) > 0 {
+				delete(m.failed, i) // only the old renderer could not draw it
+			}
+		}
+		m.lastFrame, m.lastPage = "", image.Rectangle{}
+		return m.renderAgain()
 	case readerFirstFrameMsg:
 		// Force a repaint: a frame emitted before this tick may have been
 		// erased by the renderer's transition flush.
