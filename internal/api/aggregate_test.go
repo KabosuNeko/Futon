@@ -115,3 +115,42 @@ func TestFanOutStripsTerminalEscapesFromTitles(t *testing.T) {
 		t.Errorf("control characters survived: %q %q %q", got.Title, got.Author, got.Genres)
 	}
 }
+
+func TestFanOutGivesUpOnAHangingSource(t *testing.T) {
+	old := sourceDeadline
+	sourceDeadline = 50 * time.Millisecond
+	defer func() { sourceDeadline = old }()
+
+	ok := fakeProvider{name: "OK", manga: []models.Manga{{ID: "1"}}}
+	hung := fakeProvider{name: "Hung", delay: 5 * time.Second}
+	start := time.Now()
+	snaps := drain(LatestAll(context.Background(), []MangaProvider{ok, hung}, 1))
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("the request took %v, want about %v", d, sourceDeadline)
+	}
+	final := snaps[len(snaps)-1]
+	if len(final.Manga) != 1 || final.ProviderErrors["Hung"] != "không trả lời trong 50ms" {
+		t.Errorf("final = %+v, want OK's result and Hung reported", final)
+	}
+}
+
+func TestSearchOrderDoesNotDependOnWhichSourceAnswersFirst(t *testing.T) {
+	a := []models.Manga{{ID: "a1", Title: "One-Punch Man (Webcomic)"}, {ID: "a2", Title: "ONE PUNCH-MAN"}, {ID: "a3", Title: "Saitama"}}
+	b := []models.Manga{{ID: "b1", Title: "Fan One Punch Man"}, {ID: "b2", Title: "One Punch Man"}, {ID: "b3", Title: "Another name"}}
+	for _, slowB := range []bool{true, false} {
+		pa, pb := fakeProvider{name: "A", manga: a}, fakeProvider{name: "B", manga: b}
+		if slowB {
+			pb.delay = 30 * time.Millisecond
+		} else {
+			pa.delay = 30 * time.Millisecond
+		}
+		snaps := drain(SearchAll(context.Background(), []MangaProvider{pa, pb}, "one punch man"))
+		var got string
+		for _, m := range snaps[len(snaps)-1].Manga {
+			got += m.ID + " "
+		}
+		if want := "a2 b2 a1 b1 a3 b3 "; got != want {
+			t.Errorf("slowB=%v: order = %s, want %s", slowB, got, want)
+		}
+	}
+}

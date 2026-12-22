@@ -219,3 +219,14 @@ func TestTruyenQQProbeGivesUpQuickly(t *testing.T) {
 		t.Errorf("probe took %v, want about %v", d, probeTimeout)
 	}
 }
+
+func TestTruyenQQPagesLeaveOutTheSiteBanner(t *testing.T) {
+	p := newTruyenQQTestProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<div class="page-chapter"><img src="https://st.truyenqqko.com/template/frontend/images/banner/website-chinh-thuc-truyenqqko-1200.jpg"></div>
+			<div class="page-chapter"><img data-original="https://img.example/0.jpg"></div>`))
+	})
+	urls, err := p.FetchPages(context.Background(), "/c")
+	if err != nil || len(urls) != 1 || urls[0] != "https://img.example/0.jpg" {
+		t.Errorf("pages = %v, %v; want only 0.jpg", urls, err)
+	}
+}

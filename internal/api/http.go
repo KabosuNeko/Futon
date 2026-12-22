@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -22,11 +23,13 @@ func httpGet(ctx context.Context, client *http.Client, endpoint, userAgent strin
 	})
 }
 
-// httpDo retries network errors and 5xx responses with incremental backoff.
+// httpDo retries network errors and 5xx responses with incremental backoff,
+// and a 429 once, after the wait the server asks for.
 // The builder runs per attempt so POST bodies and headers are rebuilt fresh;
 // it must attach ctx to the request. A cancelled ctx stops retrying at once.
 func httpDo(ctx context.Context, client *http.Client, build func() (*http.Request, error)) (*http.Response, error) {
 	var lastErr error
+	rateLimited := false
 	for attempt := 0; attempt <= providerMaxRetries; attempt++ {
 		if attempt > 0 {
 			if err := sleepCtx(ctx, time.Duration(attempt)*500*time.Millisecond); err != nil {
@@ -51,6 +54,19 @@ func httpDo(ctx context.Context, client *http.Client, build func() (*http.Reques
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
 			continue
 		}
+		if resp.StatusCode == http.StatusTooManyRequests && !rateLimited {
+			resp.Body.Close()
+			rateLimited = true
+			wait := rateLimitWait(resp.Header, time.Now())
+			if wait > maxRateLimitWait {
+				return nil, fmt.Errorf("HTTP 429: nguồn giới hạn số yêu cầu, thử lại sau %v", wait.Round(time.Second))
+			}
+			if err := sleepCtx(ctx, wait); err != nil {
+				return nil, err
+			}
+			attempt = -1 // the next request is a fresh one, without backoff
+			continue
+		}
 		if resp.StatusCode != http.StatusOK {
 			resp.Body.Close()
 			return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
@@ -58,6 +74,22 @@ func httpDo(ctx context.Context, client *http.Client, build func() (*http.Reques
 		return resp, nil
 	}
 	return nil, lastErr
+}
+
+// maxRateLimitWait is the longest a request waits out a 429. Longer waits are
+// reported: the user can do something else meanwhile.
+const maxRateLimitWait = 10 * time.Second
+
+// rateLimitWait reads how long a 429 response asks to wait: Retry-After in
+// seconds, or MangaDex's X-RateLimit-Retry-After, a Unix time.
+func rateLimitWait(h http.Header, now time.Time) time.Duration {
+	if s, err := strconv.Atoi(h.Get("Retry-After")); err == nil && s >= 0 {
+		return time.Duration(s) * time.Second
+	}
+	if ts, err := strconv.ParseInt(h.Get("X-RateLimit-Retry-After"), 10, 64); err == nil {
+		return max(0, time.Unix(ts, 0).Sub(now))
+	}
+	return 2 * time.Second
 }
 
 // unwrapURLError drops the *url.Error wrapper, whose message repeats the full
