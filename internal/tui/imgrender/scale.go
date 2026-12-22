@@ -101,28 +101,25 @@ func currentTerminal() TerminalSize {
 	return ts
 }
 
-// ScaleToWidth decodes imgData and scales it to the terminal width (cols
-// columns, or the whole terminal when cols <= 0) for webtoon reading. It
+// ScaleToWidth decodes imgData and scales it to the terminal width for
+// webtoon reading. It
 // never enlarges past the native width: a 900px strip stays 900px wide on a
 // wide terminal instead of turning blurry and huge.
-func ScaleToWidth(imgData []byte, cols int) (image.Image, error) {
+func ScaleToWidth(imgData []byte) (image.Image, error) {
 	img, err := decode(imgData)
 	if err != nil {
 		return nil, err
 	}
-	return scaleToWidth(img, currentTerminal(), cols), nil
+	return scaleToWidth(img, currentTerminal()), nil
 }
 
-func scaleToWidth(img image.Image, ts TerminalSize, cols int) image.Image {
-	if cols <= 0 {
-		cols = ts.Cols
-	}
+func scaleToWidth(img image.Image, ts TerminalSize) image.Image {
 	cellW, _ := cellPixels(ts)
 	b := img.Bounds()
 	if b.Dx() <= 0 || b.Dy() <= 0 {
 		return img
 	}
-	w := min(b.Dx(), cols*cellW)
+	w := min(b.Dx(), ts.Cols*cellW)
 	if w == b.Dx() {
 		return img // already fits: rescaling to the same size costs 4x the decode
 	}

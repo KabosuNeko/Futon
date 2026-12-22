@@ -106,7 +106,8 @@ type ReaderModel struct {
 type readerStep int
 
 const (
-	// Lifecycle: FetchURLs → Download → Read → (LoadingNext → back to Read) → Error.
+	// In order: FetchURLs, Download, Read; LoadingNext while another chapter
+	// opens; Error can end any of them.
 	stepFetchURLs readerStep = iota
 	stepDownload
 	stepRead

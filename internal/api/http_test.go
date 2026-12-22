@@ -33,18 +33,14 @@ func TestHTTPGetRetriesServerErrors(t *testing.T) {
 }
 
 func TestHTTPDoStopsRetryingWhenCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
 	attempts := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		attempts++
+		cancel() // during the wait before the retry
 		http.Error(w, "boom", http.StatusInternalServerError)
 	}))
 	defer srv.Close()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		cancel()
-	}()
 	if _, err := httpGet(ctx, http.DefaultClient, srv.URL, "test"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}

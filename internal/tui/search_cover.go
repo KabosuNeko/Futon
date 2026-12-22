@@ -236,8 +236,8 @@ func (m SearchModel) previewBox() coverBox {
 	cellW, cellH := imgrender.CellSize()
 	return coverBox{
 		cols: max(12, m.previewPaneWidth()-8),
-		// The card has 4 rows more than the list; 11 go to text and border.
-		rows:  max(1, min(14, m.listVisibleItems()+4-11)),
+		// From the cover's row down, less a spare row and the border.
+		rows:  max(1, min(14, m.cardHeight()-previewImageRowOffset-2)),
 		cellW: cellW,
 		cellH: cellH,
 	}

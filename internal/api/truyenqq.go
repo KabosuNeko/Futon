@@ -235,13 +235,7 @@ func (p *TruyenQQProvider) fetchList(ctx context.Context, endpoint string) ([]mo
 func (p *TruyenQQProvider) FetchLatest(ctx context.Context, page int) ([]models.Manga, error) {
 	page = max(1, page)
 	mangas, err := p.fetchList(ctx, p.listURL("/truyen-moi-cap-nhat", page, nil))
-	if err != nil {
-		return nil, err
-	}
-	if len(mangas) == 0 && page == 1 {
-		return nil, errEmptyList
-	}
-	return mangas, nil
+	return firstPage(mangas, err, page)
 }
 
 // Filter uses the genre page when a genre is chosen, since it accepts status

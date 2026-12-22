@@ -43,8 +43,9 @@ var imageRetryDelay = 500 * time.Millisecond
 // maxImageBytes caps one downloaded image; real pages are a few MB at most.
 const maxImageBytes = 32 << 20
 
-// maxConcurrentPageDownloads bounds parallel page downloads for one chapter.
-const maxConcurrentPageDownloads = 4
+// MaxConcurrentPageDownloads bounds parallel page downloads for one chapter,
+// in exports and in the reader.
+const MaxConcurrentPageDownloads = 4
 
 // FetchCover downloads a cover image with the provider's cover headers.
 func FetchCover(ctx context.Context, p MangaProvider, coverURL string) ([]byte, error) {
@@ -159,7 +160,7 @@ func DownloadChapterPages(ctx context.Context, p MangaProvider, chapterID string
 
 	var (
 		images   = make([][]byte, len(urls))
-		sem      = make(chan struct{}, maxConcurrentPageDownloads)
+		sem      = make(chan struct{}, MaxConcurrentPageDownloads)
 		wg       sync.WaitGroup
 		failOnce sync.Once
 		firstErr error

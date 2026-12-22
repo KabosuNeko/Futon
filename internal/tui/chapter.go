@@ -84,16 +84,10 @@ func (m ChapterListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		mouse := msg.Mouse()
 		switch mouse.Button {
 		case tea.MouseWheelUp:
-			if m.cursor > 0 {
-				m.cursor--
-				m.adjustViewport()
-			}
+			m.moveCursor(-1)
 			return m, nil
 		case tea.MouseWheelDown:
-			if m.cursor < len(m.chapters)-1 {
-				m.cursor++
-				m.adjustViewport()
-			}
+			m.moveCursor(1)
 			return m, nil
 		case tea.MouseLeft:
 			if _, ok := msg.(tea.MouseClickMsg); !ok {
@@ -152,7 +146,7 @@ func (m ChapterListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+e":
 			if len(m.chapters) > 0 && m.cursor >= 0 && m.cursor < len(m.chapters) {
 				ch := m.chapters[m.cursor]
-				m.flashMsg = fmt.Sprintf("Đang xuất CBZ Chapter %s...", chapterLabel(ch))
+				m.flashMsg = fmt.Sprintf("Đang xuất CBZ %s...", export.ChapterTitle(chapterLabel(ch)))
 				return m, exportChapterCmd(m.provider, ch.ID, m.mangaTitle, chapterLabel(ch))
 			}
 			return m, nil
@@ -179,17 +173,11 @@ func (m ChapterListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 
 		case "up":
-			if m.cursor > 0 {
-				m.cursor--
-				m.adjustViewport()
-			}
+			m.moveCursor(-1)
 			return m, nil
 
 		case "down":
-			if m.cursor < len(m.chapters)-1 {
-				m.cursor++
-				m.adjustViewport()
-			}
+			m.moveCursor(1)
 			return m, nil
 
 		case "enter":

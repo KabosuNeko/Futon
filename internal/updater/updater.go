@@ -10,7 +10,8 @@ import (
 	"time"
 )
 
-// Treat non-numeric components as 0 — good enough for semver comparison.
+// versLE reports a <= b for dot-separated versions; a part that is not a
+// number counts as 0.
 func versLE(a, b string) bool {
 	ap := strings.Split(a, ".")
 	bp := strings.Split(b, ".")
@@ -55,8 +56,8 @@ func installScriptURL(ref string) string {
 	return "https://raw.githubusercontent.com/" + repoOwner + "/" + repoName + "/" + ref + "/install.sh"
 }
 
-// InstallScriptCommand returns the install.sh invocation shared by the CLI
-// updater and the TUI update flow. ref is the release tag to take install.sh
+// InstallScriptCommand returns the install.sh invocation that `futon update`
+// runs. ref is the release tag to take install.sh
 // from ("" for main). Callers wire stdin/stdout/stderr.
 func InstallScriptCommand(ref string) *exec.Cmd {
 	return exec.Command("bash", "-c", installScript, "futon-install", installScriptURL(ref))

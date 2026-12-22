@@ -41,21 +41,14 @@ func (m SearchModel) currentListLen() int {
 }
 
 func (m *SearchModel) adjustViewport() {
-	visible := m.listVisibleItems()
-	total := m.currentListLen()
+	m.viewportStart = scrolledViewport(m.cursor, m.viewportStart, m.listVisibleItems(), m.currentListLen())
+}
 
-	if m.cursor < m.viewportStart {
-		m.viewportStart = m.cursor
-	}
-	if m.cursor >= m.viewportStart+visible {
-		m.viewportStart = m.cursor - visible + 1
-	}
-	if m.viewportStart < 0 {
-		m.viewportStart = 0
-	}
-	if m.viewportStart >= total && total > 0 {
-		m.viewportStart = total - 1
-	}
+// scrolledViewport returns the first shown row of a list of total rows that
+// shows visible at a time, moved just enough to keep cursor in view.
+func scrolledViewport(cursor, start, visible, total int) int {
+	start = max(min(start, cursor), cursor-visible+1)
+	return max(0, min(start, total-1))
 }
 
 // moveCursor shifts the list cursor by delta, clamped to the active list.
@@ -107,6 +100,9 @@ func (m SearchModel) listPaneWidth() int {
 	}
 	return w
 }
+
+// cardHeight is the height of the list and preview cards.
+func (m SearchModel) cardHeight() int { return m.listVisibleItems() + 4 }
 
 // searchLayout is the screen geometry computed alongside the rendered view.
 type searchLayout struct {

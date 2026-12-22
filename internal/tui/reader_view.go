@@ -168,28 +168,14 @@ func (m ReaderModel) centerText(text string) string {
 	return fmt.Sprintf("\x1b[%d;%dH%s", row, col, text)
 }
 
-// imageRows returns 0 for the default size that reserves footer/flash rows, or
-// the full terminal height when the footer is hidden.
-func (m ReaderModel) imageRows() int {
-	if !m.hideFooter {
-		return 0
-	}
-	_, h := m.screenSize()
-	return max(1, h)
-}
-
 // imageRect centers the image: its cell offset, and the cell size in pixels.
 func (m ReaderModel) imageRect(img imgrender.RenderedImage) (offsetX, offsetY, cellW, cellH int) {
-	cols, rows := m.screenSize()
+	cols, _ := m.screenSize()
 	cellW, cellH = imgrender.CellSize()
 	cellsW := max(1, (img.WidthPx+cellW-1)/cellW)
 	cellsH := max(1, (img.HeightPx+cellH-1)/cellH)
 	offsetX = max(0, (cols-cellsW)/2)
-	reservedRows := 2
-	if m.hideFooter {
-		reservedRows = 0
-	}
-	offsetY = max(0, (rows-reservedRows-cellsH)/2)
+	offsetY = max(0, (m.viewRows()-cellsH)/2)
 	return offsetX, offsetY, cellW, cellH
 }
 

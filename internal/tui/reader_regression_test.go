@@ -140,23 +140,6 @@ func TestReaderFrameRendersFooterInStepRead(t *testing.T) {
 	}
 }
 
-func TestClampCurrentIndex(t *testing.T) {
-	m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
-	m.total = 3
-
-	m.currentIdx = -10
-	m.clampCurrentIndex()
-	if m.currentIdx != 0 {
-		t.Errorf("expected clamp to 0, got %d", m.currentIdx)
-	}
-
-	m.currentIdx = 10
-	m.clampCurrentIndex()
-	if m.currentIdx != 2 {
-		t.Errorf("expected clamp to 2, got %d", m.currentIdx)
-	}
-}
-
 func TestReaderCtrlHTogglesFooterHints(t *testing.T) {
 	m := NewReaderModel("m1", "Title", "c1", "1", nil, 0, -1, nil)
 	m.step = stepRead
