@@ -121,11 +121,14 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 
 ### 4.7 Image rendering
 
-- **FR-G1**: Auto-detect renderer: `FUTON_RENDERER` env override (`kitty`/`sixel`) > Sixel inside tmux or zellij (`TMUX` set with a `tmux*`/`screen*` `TERM`, or `ZELLIJ` set: they pass Sixel through but not Kitty graphics, and keep the outer terminal's `KITTY_WINDOW_ID`/`TERM`) > Kitty (`TERM=xterm-kitty`, `KITTY_WINDOW_ID`, Ghostty via `TERM=xterm-ghostty` or `TERM_PROGRAM=ghostty`, WezTerm via `TERM_PROGRAM=WezTerm`, kwi via `TERM_PROGRAM=kwi`, Warp via `TERM_PROGRAM=WarpTerminal`) > Sixel (fallback).
+- **FR-G1**: Renderer choice. `FUTON_RENDERER` (`kitty`/`sixel`) wins. Otherwise the environment gives a first pick, so nothing waits: Sixel inside tmux or zellij (`TMUX` set with a `tmux*`/`screen*` `TERM`, or `ZELLIJ` set), else Kitty for `TERM=xterm-kitty`, `KITTY_WINDOW_ID`, Ghostty (`TERM=xterm-ghostty` or `TERM_PROGRAM=ghostty`), WezTerm, kwi and Warp (`TERM_PROGRAM`), else Sixel.
+- **FR-G6**: At startup the terminal is **asked** what it draws, and the answer replaces the first pick; images already on screen are drawn again. A terminal picked as Kitty by name stays Kitty. Otherwise: Kitty when it is the only protocol the terminal reports or the terminal is kitty or Ghostty, else Sixel. When neither is reported, a notice says that images cannot be shown, on the search screen and in place of the page, instead of sending data the terminal cannot draw. zellij, and a terminal window that only inherited `TMUX`, keep the first pick.
+- **FR-G7**: Inside tmux: Kitty graphics when the outer terminal is kitty or Ghostty and `allow-passthrough` is on, else Sixel when the outer terminal has it. With neither, the notice names the `allow-passthrough` setting if it is off. Kitty images are sent through passthrough and placed with Unicode placeholders, so tmux moves and hides them with the pane.
+- **FR-G8**: The cell size in pixels comes from the operating system; where that gives none, from the terminal's answer, else 8x16.
 - **FR-G2**: Images fit the terminal size, **leaving the last row** for the footer/flash, preserving aspect ratio (Catmull-Rom resize via `golang.org/x/image/draw`).
 - **FR-G3**: Uses ANSI cursor positioning + screen clear (`\x1b[H\x1b[2J`); **no `\n` scrolling** in the reader.
-- **FR-G5**: **No flicker between pages**: while a downloaded page renders (page change, scroll, preloaded chapter, `w`/`ctrl+h`), the previous frame stays on screen untouched; "Đang tải trang N..." appears only when the page is not downloaded yet. Each reader frame is one synchronized update (mode 2026), so terminals that support it never show the cleared screen before the image. For terminals without it (xterm, Konsole), a Sixel page that follows another is drawn over it without clearing the screen; only the cells where the old page shows outside the new one are erased, never a row of the new page. Konsole drops a whole image once one of its cells is erased, so there a page narrower or shorter than the one before still blinks once.
-- **FR-G4**: Kitty protocol: PNG (fastest compression level) → base64 → 2048-byte chunks.
+- **FR-G5**: **No flicker between pages**: while a downloaded page renders (page change, scroll, preloaded chapter, `w`/`ctrl+h`), the previous frame stays on screen untouched; "Đang tải trang N..." appears only when the page is not downloaded yet. Each reader frame is one synchronized update (mode 2026), so terminals that support it never show the cleared screen before the image. For terminals without it (xterm, Konsole), a Sixel page that follows another is drawn over it without clearing the screen; only the cells where the old page shows outside the new one are erased, never a row of the new page. Konsole drops a whole image once one of its cells is erased, so there a page narrower or shorter than the one before still blinks once. A frame overtaken by a newer one before it was written is dropped.
+- **FR-G4**: Kitty protocol: PNG (fastest compression level) → base64 → 2048-byte chunks. A page without color is sent as a grayscale PNG, about half the data and time.
 
 ### 4.8 Self-update
 
@@ -173,7 +176,7 @@ The keybindings table in `README.md` is the user-facing source of truth; FR-R1/F
 
 - **Language**: Go ≥ 1.26 (minimum in `go.mod`; releases are built with the latest stable Go); build/test commands live in `AGENTS.md`.
 - **Release**: GoReleaser — Linux + macOS × amd64 + arm64; `v*` tags; version injected into the binary (`main.Version`).
-- **Supported terminals**: Kitty, WezTerm, Ghostty, kwi, Warp (Kitty graphics); foot, iTerm2, Konsole, Windows Terminal, VS Code (with images enabled), Rio, Contour, mintty, mlterm, XTerm (Sixel); tmux (built with Sixel) and zellij on top of a Sixel terminal. No images: Alacritty, GNOME Terminal and other VTE terminals, plain st.
+- **Supported terminals**: Kitty, WezTerm, Ghostty, kwi, Warp (Kitty graphics); foot, iTerm2, Konsole, Windows Terminal, VS Code (with images enabled), Rio, Contour, mintty, mlterm, XTerm (Sixel); tmux on top of kitty or Ghostty (with `allow-passthrough on`), or built with Sixel on top of a Sixel terminal; zellij on top of a Sixel terminal. No images: Alacritty, GNOME Terminal and other VTE terminals, plain st.
 
 ## 8. Architecture Constraints
 

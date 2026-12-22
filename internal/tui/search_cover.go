@@ -63,6 +63,9 @@ func (m *SearchModel) updateFocusedCover() tea.Cmd {
 	sameBox := box == m.currentCoverBox
 	m.currentCoverBox = box
 	focused, ok := m.focusedManga()
+	if _, none := m.renderer.(imgrender.None); none {
+		ok = false // nothing to show a cover with
+	}
 	if ok && focused.CoverURL == "" && m.canLookupCover(focused) {
 		// Debounced like a cover fetch: scrolling past entries must not send
 		// a page request for each of them.
@@ -165,13 +168,13 @@ func debounceCover(mangaID, coverURL string, delay time.Duration) tea.Cmd {
 	})
 }
 
-func fetchAndRenderCoverCmd(renderer imgrender.Renderer, provider api.MangaProvider, mangaID, coverURL string, box coverBox) tea.Cmd {
+func fetchAndRenderCoverCmd(provider api.MangaProvider, mangaID, coverURL string, box coverBox) tea.Cmd {
 	return func() tea.Msg {
 		data, err := api.FetchCover(context.Background(), provider, coverURL)
 		if err != nil {
 			return coverRenderedMsg{mangaID: mangaID, coverURL: coverURL, err: err}
 		}
-		rendered, err := renderer.RenderInBox(data, box.cols, box.rows)
+		rendered, err := box.renderer.RenderInBox(data, box.cols, box.rows)
 		if err != nil {
 			return coverRenderedMsg{mangaID: mangaID, coverURL: coverURL, err: err}
 		}
@@ -208,7 +211,7 @@ func sameCoverArea(a, b coverPaintKey) bool {
 // coverSequence erases the preview area and draws the cover on it, leaving the
 // cursor where it was.
 func (m SearchModel) coverSequence(key coverPaintKey) string {
-	const deleteAll = "\x1b_Ga=d,d=A,q=2\x1b\\\x1b_Ga=d,d=a,q=2\x1b\\"
+	deleteAll := m.renderer.Clear()
 	if !key.isSplit {
 		return deleteAll
 	}
@@ -226,8 +229,12 @@ func (m SearchModel) coverSequence(key coverPaintKey) string {
 }
 
 // coverBox is the room for the cover in the preview card, in cells, and the
-// cell size in pixels: a cover rendered for one box does not fit another.
-type coverBox struct{ cols, rows, cellW, cellH int }
+// cell size in pixels: a cover rendered for one box, or by another renderer,
+// does not fit.
+type coverBox struct {
+	cols, rows, cellW, cellH int
+	renderer                 imgrender.Renderer
+}
 
 func (m SearchModel) previewBox() coverBox {
 	if m.width < 80 {
@@ -240,6 +247,8 @@ func (m SearchModel) previewBox() coverBox {
 		rows:  max(1, min(14, m.cardHeight()-previewImageRowOffset-2)),
 		cellW: cellW,
 		cellH: cellH,
+
+		renderer: m.renderer,
 	}
 }
 

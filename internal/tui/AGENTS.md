@@ -2,12 +2,13 @@
 
 ## Image Rendering
 
-`imgrender.New()` auto-detects the terminal:
+`imgrender.New()` makes a first pick from the environment; `imgrender.Detect` replaces it once the terminal has answered `tea.RequestImageSupport` (rules: SPEC FR-G1, FR-G6, FR-G7). The search screen holds the renderer in use, and each new reader gets it.
 
-- `FUTON_RENDERER=kitty|sixel` overrides detection.
-- Sixel inside tmux or zellij (`TMUX` set with a `tmux*`/`screen*` `TERM`, since `TMUX` leaks into terminal windows opened from a pane; or `ZELLIJ` set): they do not pass Kitty graphics and keep the outer `KITTY_WINDOW_ID`.
-- Kitty protocol for kitty (`TERM=xterm-kitty` or `KITTY_WINDOW_ID`), Ghostty (`TERM=xterm-ghostty` or `TERM_PROGRAM=ghostty`), WezTerm (`TERM_PROGRAM=WezTerm`), kwi (`TERM_PROGRAM=kwi`, built on libghostty, no Sixel) and Warp (`TERM_PROGRAM=WarpTerminal`, no Sixel).
-- Sixel otherwise.
+- `FUTON_RENDERER=kitty|sixel` overrides both.
+- `TMUX` leaks into terminal windows opened from a pane, so tmux also needs a `tmux*`/`screen*` `TERM`.
+- Bubble Tea reports half blocks for terminals it cannot place images in, although some draw Kitty graphics (Warp): names known to `New()` and the raw reply to the Kitty query are used too.
+- `imgrender.None` stands for a terminal without images; its `Reason` is shown to the user.
+- Inside tmux an image is deleted by its own ID only: other panes may show images too.
 
 Every Kitty graphics command carries `q=2` so the terminal sends no replies into the input stream. The reader uses ANSI cursor positioning and explicit clear sequences (`\x1b_Ga=d,q=2;\x1b\\` and `\x1b[H\x1b[2J`). Avoid introducing normal `\n` scrolling in reader output. Reader frames go out through `paintFrame` (one synchronized update, mode 2026); `frameContent` returns "" to keep the previous page up while a downloaded one renders; `paintCmd` draws a Sixel page over the previous one instead of clearing the screen (see FR-G5: Konsole drops an image when any cell of it is erased).
 

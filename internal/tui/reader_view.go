@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"strings"
+	"sync/atomic"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/api"
@@ -34,11 +35,19 @@ func paintFrame(frame string) tea.Cmd {
 	return tea.Raw("\x1b[?2026h" + frame + "\x1b[?2026l")
 }
 
+// frameOrder numbers the reader's frames. Commands run at the same time, so an
+// older frame could be written after a newer one and stay on screen.
+type frameOrder struct {
+	newest  atomic.Int64
+	painted atomic.Int64
+}
+
 const clearScreenSeq = "\x1b[H\x1b[2J"
 
 // paintCmd paints frame. A Sixel page that follows another is drawn over it
 // instead of after a screen clear, which terminals without synchronized
-// updates (xterm, Konsole) show as a blink; Sixel images are opaque. Before
+// updates (xterm, Konsole) show as a blink; Sixel images are opaque, and so are the
+// placeholder cells of a Kitty image inside tmux. Before
 // the new page, every cell where the old page shows outside the new one is
 // erased (the new page repaints its part of a shared edge cell). Konsole drops
 // a whole image once a cell of it is erased, so there a page smaller than the
@@ -74,7 +83,17 @@ func (m *ReaderModel) paintCmd(frame string) tea.Cmd {
 		out = b.String() + strings.TrimPrefix(frame, clearScreenSeq)
 	}
 	m.lastFrame, m.lastPage = frame, page
-	return paintFrame(out)
+	order := m.frames
+	n := order.newest.Add(1)
+	return func() tea.Msg {
+		if order.newest.Load() != n {
+			return nil
+		}
+		if order.painted.Swap(n) != n-1 {
+			out = frame // the page to draw over never got on screen
+		}
+		return paintFrame(out)()
+	}
 }
 
 // screenSize is the terminal size, or the last WindowSizeMsg when unknown.
@@ -107,7 +126,9 @@ func (m ReaderModel) frameContent() string {
 
 	case stepRead:
 		img, cached := m.currentFrame()
-		if pageErr, failed := m.failed[m.currentIdx]; failed && !m.isLoading {
+		if none, ok := m.renderer.(imgrender.None); ok {
+			b.WriteString(m.centerText(none.Reason))
+		} else if pageErr, failed := m.failed[m.currentIdx]; failed && !m.isLoading {
 			b.WriteString(m.centerText(fmt.Sprintf("Lỗi trang %d: %v — [r] Thử lại", m.currentIdx+1, pageErr)))
 		} else if !cached || m.isLoading {
 			if m.validCurrentImage() {

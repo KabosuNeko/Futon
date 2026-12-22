@@ -13,8 +13,6 @@ import (
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 )
 
-const kittyClearSeq = "\x1b_Ga=d,q=2;\x1b\\"
-
 func downloadOne(ctx context.Context, provider api.MangaProvider, chapterID string, urls []string, index int) tea.Cmd {
 	return func() tea.Msg {
 		data, fresh, err := api.DownloadReaderPage(ctx, provider, chapterID, urls, index)
@@ -87,8 +85,8 @@ func chapterNavCmd(chapterID, mangaID, mangaTitle string, allChapterIDs, allChap
 
 // clearScreenCmd deletes every terminal image and repaints the screen blank so
 // the next rendered screen is not ghosted by stale image pixels.
-func clearScreenCmd() tea.Cmd {
-	return tea.Raw(kittyClearSeq + "\x1b[H\x1b[2J")
+func (m ReaderModel) clearScreenCmd() tea.Cmd {
+	return tea.Raw(m.renderer.Clear() + clearScreenSeq)
 }
 
 // saveImageCmd saves page index of the chapter; data is the page on screen,

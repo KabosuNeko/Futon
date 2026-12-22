@@ -215,7 +215,7 @@ func (m ReaderModel) jumpChapter(delta, startPage int) (ReaderModel, tea.Cmd) {
 	m.step = stepLoadingNext
 	return m, tea.Sequence(
 		saveCmd,
-		clearScreenCmd(),
+		m.clearScreenCmd(),
 		chapterNavCmd(targetID, m.mangaID, m.mangaTitle, m.allChapterIDs, m.allChapterNumbers, target, startPage),
 	)
 }
@@ -277,7 +277,7 @@ func (m ReaderModel) handleKeyMsg(msg tea.KeyMsg) (ReaderModel, tea.Cmd) {
 		return m, tea.Sequence(
 			m.saveHistoryCmd(m.currentIdx),
 			flushHistoryCmd(),
-			clearScreenCmd(),
+			m.clearScreenCmd(),
 			func() tea.Msg { return BackToChaptersMsg{} },
 		)
 
