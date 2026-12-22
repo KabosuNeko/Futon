@@ -67,10 +67,12 @@ func TestImageSrcPrefersLazyAttributes(t *testing.T) {
 	}
 }
 
-func TestBaoTangChaptersAreOldestFirst(t *testing.T) {
+func TestBaoTangChaptersAreOldestFirstWithoutTheTitle(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`<script type="application/ld+json">{"@type":"BreadcrumbList"}</script>
+		w.Write([]byte(`<h1 class="title-detail">T
+			</h1><script type="application/ld+json">{"@type":"BreadcrumbList"}</script>
 			<script type="application/ld+json">{"@type":"ItemList","itemListElement":[
+				{"name":"Tales 3","url":"/truyen-tranh/t/chapter-3"},
 				{"name":"T Chapter 2","url":"/truyen-tranh/t/chapter-2"},
 				{"name":"","url":"/x"},
 				{"name":" T Chapter 1 ","url":"/truyen-tranh/t/chapter-1"}]}</script>`))
@@ -80,8 +82,9 @@ func TestBaoTangChaptersAreOldestFirst(t *testing.T) {
 	p.baseURL = srv.URL
 	got, err := p.FetchChapters(context.Background(), "/truyen-tranh/t")
 	want := []models.Chapter{
-		{ID: srv.URL + "/truyen-tranh/t/chapter-1", Title: "T Chapter 1"},
-		{ID: srv.URL + "/truyen-tranh/t/chapter-2", Title: "T Chapter 2"},
+		{ID: srv.URL + "/truyen-tranh/t/chapter-1", Title: "Chapter 1"},
+		{ID: srv.URL + "/truyen-tranh/t/chapter-2", Title: "Chapter 2"},
+		{ID: srv.URL + "/truyen-tranh/t/chapter-3", Title: "Tales 3"}, // "T" is not a word of it
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("chapters = %+v, %v; want %+v", got, err, want)
