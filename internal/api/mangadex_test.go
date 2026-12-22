@@ -215,3 +215,35 @@ func TestMangaDexFetchPagesUsesBaseURL(t *testing.T) {
 		}
 	}
 }
+
+func TestMangaDexLatestFollowsNewestChapters(t *testing.T) {
+	newMangaDexTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/chapter":
+			if q.Get("order[readableAt]") != "desc" || q.Get("translatedLanguage[]") != "vi" {
+				t.Errorf("chapter query = %v", q)
+			}
+			if q.Get("offset") != "50" {
+				fmt.Fprint(w, `{"data":[]}`)
+				return
+			}
+			fmt.Fprint(w, `{"data":[
+				{"relationships":[{"id":"g","type":"scanlation_group"},{"id":"id-1","type":"manga"}]},
+				{"relationships":[{"id":"id-0","type":"manga"}]},
+				{"relationships":[{"id":"id-1","type":"manga"}]}]}`)
+		case "/manga":
+			if ids := q["ids[]"]; len(ids) != 2 {
+				t.Errorf("ids = %v, want id-1 and id-0 once each", ids)
+			}
+			w.Write(mangaJSON(t, 2, 2)) // answers id-0, id-1
+		}
+	})
+	got, err := NewMangaDexProvider().FetchLatest(context.Background(), 2)
+	if err != nil || len(got) != 2 || got[0].ID != "id-1" || got[1].ID != "id-0" {
+		t.Errorf("latest = %+v, %v; want id-1 then id-0", got, err)
+	}
+	if got, err := NewMangaDexProvider().FetchLatest(context.Background(), 9); err != nil || len(got) != 0 {
+		t.Errorf("past the end = %+v, %v; want nothing", got, err)
+	}
+}

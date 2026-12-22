@@ -1,9 +1,14 @@
 package api
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/KabosuNeko/Futon/internal/models"
 	"github.com/PuerkitoBio/goquery"
 )
 
@@ -59,5 +64,26 @@ func TestImageSrcPrefersLazyAttributes(t *testing.T) {
 	src, ok := imageSrc(doc.Find("img"))
 	if !ok || src != "/original.jpg" {
 		t.Errorf("imageSrc = %q, %v; want /original.jpg, true", src, ok)
+	}
+}
+
+func TestBaoTangChaptersAreOldestFirst(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<script type="application/ld+json">{"@type":"BreadcrumbList"}</script>
+			<script type="application/ld+json">{"@type":"ItemList","itemListElement":[
+				{"name":"T Chapter 2","url":"/truyen-tranh/t/chapter-2"},
+				{"name":"","url":"/x"},
+				{"name":" T Chapter 1 ","url":"/truyen-tranh/t/chapter-1"}]}</script>`))
+	}))
+	defer srv.Close()
+	p := NewBaoTangTruyenProvider()
+	p.baseURL = srv.URL
+	got, err := p.FetchChapters(context.Background(), "/truyen-tranh/t")
+	want := []models.Chapter{
+		{ID: srv.URL + "/truyen-tranh/t/chapter-1", Title: "T Chapter 1"},
+		{ID: srv.URL + "/truyen-tranh/t/chapter-2", Title: "T Chapter 2"},
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("chapters = %+v, %v; want %+v", got, err, want)
 	}
 }

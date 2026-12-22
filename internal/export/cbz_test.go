@@ -2,7 +2,9 @@ package export
 
 import (
 	"archive/zip"
+	"bytes"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,7 +156,8 @@ func TestExportEscapesXMLMetadata(t *testing.T) {
 
 	for _, want := range []string{
 		"<Series>Tom &amp; Jerry</Series>",
-		"<Number>1&amp;2</Number>",
+		"<Title>Chapter 1&amp;2</Title>",
+		"<Number>1</Number>",
 	} {
 		if !strings.Contains(comicInfo, want) {
 			t.Errorf("ComicInfo.xml missing %q:\n%s", want, comicInfo)
@@ -288,5 +291,44 @@ func TestSanitizeFilenameDropsLeadingDots(t *testing.T) {
 		if got := SanitizeFilename(in); got != want {
 			t.Errorf("SanitizeFilename(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestChapterNumber(t *testing.T) {
+	for label, want := range map[string]string{
+		"12": "12", "1.5": "1.5", "0": "0", "Chương 1.5": "1.5", "Chap 01": "1", "Chap 16: 3 người": "16",
+		"20th Century Boys Chapter 7": "7", "S2 CH.40": "40", "Oneshot": "", "Punch 3": "",
+	} {
+		if got := ChapterNumber(label); got != want {
+			t.Errorf("ChapterNumber(%q) = %q, want %q", label, got, want)
+		}
+	}
+}
+
+func TestComicInfoReadsNumberFromLabel(t *testing.T) {
+	for label, want := range map[string]string{
+		"Chương 12": "<Title>Chương 12</Title>\n  <Series>T</Series>\n  <Number>12</Number>\n",
+		"Oneshot":   "<Title>Oneshot</Title>\n  <Series>T</Series>\n  <PageCount>",
+	} {
+		var b bytes.Buffer
+		if err := writeCBZ(&b, "T", label, nil); err != nil {
+			t.Fatal(err)
+		}
+		zr, err := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := fs.ReadFile(zr, "ComicInfo.xml")
+		if err != nil || !strings.Contains(string(info), want) {
+			t.Errorf("%s: ComicInfo = %s, %v", label, info, err)
+		}
+	}
+}
+
+func TestFileStemKeepsLongChaptersApart(t *testing.T) {
+	long := strings.Repeat("những ngày mưa ", 10)
+	a, b := FileStem("T", long+"Chap 1"), FileStem("T", long+"Chap 2")
+	if a == b || len(a) > maxNameBytes {
+		t.Errorf("stems = %q, %q", a, b)
 	}
 }

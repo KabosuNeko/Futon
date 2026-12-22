@@ -189,6 +189,7 @@ func TestCoverDebounceAndRenderMsg(t *testing.T) {
 	msg := coverRenderedMsg{
 		mangaID:  "m1",
 		coverURL: "https://example.com/cover.jpg",
+		box:      m.previewBox(),
 		rendered: rendered,
 	}
 
@@ -201,7 +202,7 @@ func TestCoverDebounceAndRenderMsg(t *testing.T) {
 	if rm.currentCover.EscapeSequence != "\x1b_Gtest\x1b\\" {
 		t.Errorf("unexpected EscapeSequence: %s", rm.currentCover.EscapeSequence)
 	}
-	if _, cached := rm.coverCache["https://example.com/cover.jpg"]; !cached {
+	if _, cached := rm.coverCache[coverCacheKey{"https://example.com/cover.jpg", m.previewBox()}]; !cached {
 		t.Errorf("expected cover to be in coverCache")
 	}
 }

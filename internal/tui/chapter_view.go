@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/KabosuNeko/Futon/internal/export"
 	"github.com/KabosuNeko/Futon/internal/models"
 	"github.com/KabosuNeko/Futon/internal/storage"
 	"github.com/mattn/go-runewidth"
@@ -162,7 +163,7 @@ func (m *ChapterListModel) jumpToChapter(number string) bool {
 	}
 	lowerQ := strings.ToLower(q)
 	for _, match := range []func(models.Chapter) bool{
-		func(ch models.Chapter) bool { return ch.Number == q },
+		func(ch models.Chapter) bool { return ch.Number == q || export.ChapterNumber(ch.Title) == q },
 		func(ch models.Chapter) bool { return strings.HasPrefix(ch.Number, q) },
 		func(ch models.Chapter) bool { return strings.Contains(ch.Number, q) },
 		func(ch models.Chapter) bool { return strings.Contains(strings.ToLower(ch.Title), lowerQ) },

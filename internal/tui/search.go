@@ -90,15 +90,17 @@ type SearchModel struct {
 	sourceSaveSeq   int
 
 	renderer   imgrender.Renderer
-	coverCache map[string]imgrender.RenderedImage
+	coverCache map[coverCacheKey]imgrender.RenderedImage
 	// coverLookups holds the fav/his entries whose missing cover was looked
 	// up this session, so a source without one is asked only once.
 	coverLookups   map[string]bool
 	currentCover   *imgrender.RenderedImage
 	currentCoverID string
-	coverLoading   bool
-	coverGen       int
-	coverKey       coverPaintKey
+	// currentCoverBox is the box currentCover was rendered for.
+	currentCoverBox coverBox
+	coverLoading    bool
+	coverGen        int
+	coverKey        coverPaintKey
 }
 
 func NewSearchModel(providers []api.MangaProvider) SearchModel {
@@ -118,7 +120,7 @@ func NewSearchModel(providers []api.MangaProvider) SearchModel {
 		providerToggles: toggles,
 		page:            1,
 		renderer:        imgrender.New(),
-		coverCache:      make(map[string]imgrender.RenderedImage),
+		coverCache:      make(map[coverCacheKey]imgrender.RenderedImage),
 	}
 }
 
@@ -181,11 +183,18 @@ type searchInitMsg struct {
 	err error
 }
 
+// noticeMsg shows a line above the lists; it takes a row from them.
+type noticeMsg string
+
 // Update wraps message handling with the out-of-band cover paint: whenever the
 // cover image or the pane geometry changes, a deferred tea.Raw command clears
 // and redraws the preview cover.
 func (m SearchModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	newM, cmd := m.update(msg)
+	// A resize or a notice line can change the card under the cover.
+	if newM.currentCoverID != "" && newM.previewBox() != newM.currentCoverBox {
+		cmd = tea.Batch(cmd, newM.updateFocusedCover())
+	}
 	if key := newM.coverPaintState(); key != m.coverKey {
 		// Sixel images are plain pixels in cells that the renderer thinks are
 		// blank, so they stay until erased when the preview area moves or goes.
@@ -322,22 +331,22 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			if msg.coverURL == "" {
 				return m, m.lookupCover(focused)
 			}
-			boxW, boxH := m.previewBoxSize()
-			return m, fetchAndRenderCoverCmd(m.renderer, m.providerByName(focused.Provider), msg.mangaID, msg.coverURL, boxW, boxH)
+			return m, fetchAndRenderCoverCmd(m.renderer, m.providerByName(focused.Provider), msg.mangaID, msg.coverURL, m.previewBox())
 		}
 		return m, nil
 
 	case coverRenderedMsg:
 		if msg.err == nil {
 			if m.coverCache == nil {
-				m.coverCache = make(map[string]imgrender.RenderedImage)
+				m.coverCache = make(map[coverCacheKey]imgrender.RenderedImage)
 			}
 			if len(m.coverCache) >= 50 {
-				m.coverCache = make(map[string]imgrender.RenderedImage)
+				m.coverCache = make(map[coverCacheKey]imgrender.RenderedImage)
 			}
-			m.coverCache[msg.coverURL] = msg.rendered
+			m.coverCache[coverCacheKey{msg.coverURL, msg.box}] = msg.rendered
 			focused, ok := m.focusedManga()
-			if ok && focused.ID == msg.mangaID && focused.CoverURL == msg.coverURL {
+			if ok && focused.ID == msg.mangaID && focused.CoverURL == msg.coverURL && msg.box == m.previewBox() {
+				m.currentCoverBox = msg.box
 				m.setCover(&msg.rendered)
 				m.coverLoading = false
 			}
@@ -358,6 +367,10 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 		if msg.key == m.coverKey {
 			return m, tea.Raw(m.coverSequence(msg.key))
 		}
+		return m, nil
+
+	case noticeMsg:
+		m.systemMsg = string(msg)
 		return m, nil
 
 	case exportNoticeMsg:

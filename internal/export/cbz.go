@@ -3,11 +3,13 @@ package export
 import (
 	"archive/zip"
 	"fmt"
+	"hash/crc32"
 	"html"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -59,7 +61,12 @@ func FileStem(mangaTitle, chapterLabel string) string {
 		strings.ContainsRune(" -:", rune(label[len(title)])) { // "One" must not cut "Oneshot"
 		label = strings.TrimLeft(label[len(title):], " -:")
 	}
-	chapter := truncateBytes(SanitizeFilename(ChapterFileLabel(label)), maxNameBytes/2)
+	chapter := SanitizeFilename(ChapterFileLabel(label))
+	if len(chapter) > maxNameBytes/2 {
+		// The cut may drop the number that tells two chapters apart.
+		sum := fmt.Sprintf("_%08x", crc32.ChecksumIEEE([]byte(label)))
+		chapter = truncateBytes(chapter, maxNameBytes/2-len(sum)) + sum
+	}
 	return SanitizeFilename(truncateBytes(SanitizeFilename(title), maxNameBytes-1-len(chapter))) + "_" + chapter
 }
 
@@ -75,6 +82,20 @@ func ChapterFileLabel(label string) string {
 		return "Chap_" + label
 	}
 	return label
+}
+
+var chapterNumberPattern = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:chương|chapter|chap|ch)\.?\s*0*(\d+(?:\.\d+)?)`)
+var leadingNumberPattern = regexp.MustCompile(`^0*(\d+(?:\.\d+)?)`)
+
+// ChapterNumber returns the number in a chapter label: "12" for "12",
+// "Chương 12" or "Title Chap 012: Name", and "" when there is none.
+func ChapterNumber(label string) string {
+	for _, p := range []*regexp.Regexp{chapterNumberPattern, leadingNumberPattern} {
+		if m := p.FindStringSubmatch(strings.TrimSpace(label)); m != nil {
+			return m[1]
+		}
+	}
+	return ""
 }
 
 // ShortPath shows a path with the home directory as "~", for messages.
@@ -176,14 +197,20 @@ func ExportImagesToCBZ(mangaTitle, chapterNumber string, images [][]byte, destDi
 func writeCBZ(w io.Writer, mangaTitle, chapterNumber string, images [][]byte) error {
 	zw := zip.NewWriter(w)
 
+	title, number := chapterNumber, ChapterNumber(chapterNumber)
+	if leadingNumberPattern.MatchString(title) {
+		title = "Chapter " + title
+	}
+	if number != "" {
+		number = "\n  <Number>" + number + "</Number>"
+	}
 	// Metadata keeps the original titles; only the file name is sanitized.
 	comicInfoXML := fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
 <ComicInfo xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <Title>Chapter %s</Title>
-  <Series>%s</Series>
-  <Number>%s</Number>
+  <Title>%s</Title>
+  <Series>%s</Series>%s
   <PageCount>%d</PageCount>
-</ComicInfo>`, html.EscapeString(chapterNumber), html.EscapeString(mangaTitle), html.EscapeString(chapterNumber), len(images))
+</ComicInfo>`, html.EscapeString(title), html.EscapeString(mangaTitle), number, len(images))
 
 	entry, err := zw.Create("ComicInfo.xml")
 	if err != nil {

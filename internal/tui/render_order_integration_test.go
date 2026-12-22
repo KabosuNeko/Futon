@@ -163,8 +163,8 @@ func TestSearchCoverDrawAfterPaneEndToEnd(t *testing.T) {
 	m := testSearchModel()
 	m.width = 100
 	m.height = 24
-	m.coverCache = map[string]imgrender.RenderedImage{
-		"https://example.com/cover.jpg": {EscapeSequence: coverEscape, WidthPx: 100, HeightPx: 150},
+	m.coverCache = map[coverCacheKey]imgrender.RenderedImage{
+		{"https://example.com/cover.jpg", m.previewBox()}: {EscapeSequence: coverEscape, WidthPx: 100, HeightPx: 150},
 	}
 	probe := coverProbeModel{SearchModel: m}
 	p, out := startProgram(t, probe, 100, 24)

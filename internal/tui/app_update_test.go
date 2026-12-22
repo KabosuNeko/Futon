@@ -48,9 +48,9 @@ func TestNewScreensGetKnownTerminalSize(t *testing.T) {
 func TestRemovedSourceIsReportedNotRemapped(t *testing.T) {
 	app := NewAppModel("dev")
 	app.search.results = []models.Manga{{ID: "1"}} // an empty feed would reload here
-	updated, cmd := app.Update(ViewMangaMsg{MangaID: "one-piece", Title: "One Piece", ProviderName: "OTruyen"})
+	updated, _ := app.Update(ViewMangaMsg{MangaID: "one-piece", Title: "One Piece", ProviderName: "OTruyen"})
 	app = updated.(AppModel)
-	if app.state != stateSearch || cmd != nil {
+	if app.state != stateSearch || app.chapter.mangaID != "" {
 		t.Fatal("a manga from a removed source must not open with another provider")
 	}
 	if !strings.Contains(app.search.systemMsg, "OTruyen không còn được hỗ trợ") {
@@ -58,7 +58,7 @@ func TestRemovedSourceIsReportedNotRemapped(t *testing.T) {
 	}
 
 	// Legacy entries without a provider still open with the first source.
-	updated, cmd = app.Update(ViewMangaMsg{MangaID: "x", Title: "X"})
+	updated, cmd := app.Update(ViewMangaMsg{MangaID: "x", Title: "X"})
 	if cmd == nil {
 		t.Error("provider-less legacy entry no longer opens")
 	}

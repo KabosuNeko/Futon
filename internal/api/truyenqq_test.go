@@ -44,7 +44,7 @@ func TestTruyenQQDomainProbeIsLazyAndRunsOnce(t *testing.T) {
 		t.Fatalf("baseURL = %q before first request, want %q", p.baseURL, truyenqqPrimaryURL)
 	}
 
-	p.resolveDomain()
+	p.base()
 	if probes != 2 {
 		t.Fatalf("probe requests = %d, want primary + fallback (2)", probes)
 	}
@@ -52,9 +52,21 @@ func TestTruyenQQDomainProbeIsLazyAndRunsOnce(t *testing.T) {
 		t.Fatalf("baseURL = %q after failed probes, want primary", p.baseURL)
 	}
 
-	p.resolveDomain()
+	p.base()
 	if probes != 2 {
-		t.Fatalf("probe requests = %d after second call, want 2 (sync.Once)", probes)
+		t.Fatalf("probe requests = %d after second call, want 2 (just probed)", probes)
+	}
+
+	// Once the network is back, a later request finds the mirror.
+	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "truyenggvn.com" {
+			return nil, errors.New("blocked")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+	})
+	p.probedAt = time.Now().Add(-probeRetryDelay)
+	if got := p.base(); got != truyenqqFallbackURL {
+		t.Errorf("base = %q after the network returned, want the mirror", got)
 	}
 }
 
@@ -65,7 +77,7 @@ func newTruyenQQTestProvider(t *testing.T, handler http.HandlerFunc) *TruyenQQPr
 
 	p := NewTruyenQQProvider()
 	p.baseURL = srv.URL
-	p.domainOnce.Do(func() {}) // skip the real-domain probe
+	p.resolved = true // skip the real-domain probe
 	return p
 }
 
@@ -96,7 +108,7 @@ func TestTruyenQQPathIsMirrorIndependent(t *testing.T) {
 func TestTruyenQQPageRefererUsesCurrentMirror(t *testing.T) {
 	p := NewTruyenQQProvider()
 	p.baseURL = "https://mirror.example"
-	p.domainOnce.Do(func() {})
+	p.resolved = true
 	if got := p.pageReferer("/truyen-tranh/x-chap-1"); got != "https://mirror.example/truyen-tranh/x-chap-1" {
 		t.Errorf("PageReferer = %q", got)
 	}

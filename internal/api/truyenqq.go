@@ -29,13 +29,15 @@ func NewTruyenQQProvider() *TruyenQQProvider {
 // site menus of TruyenQQ and its TruyenGG mirror, which share them).
 var truyenqqGenres = []string{"", "action-26", "adventure-27", "comedy-28", "drama-29", "fantasy-30", "isekai-85", "romance-36", "shounen-31", "manhwa-49"}
 
-// TruyenQQProvider scrapes TruyenQQ. It probes its mirrors on first use and
-// sticks to the first one that answers.
+// TruyenQQProvider scrapes TruyenQQ, or its mirror when the site is down.
 type TruyenQQProvider struct {
-	baseURL    string
 	fallbacks  []string
 	httpClient *http.Client
-	domainOnce sync.Once
+
+	mu       sync.Mutex // guards the fields below
+	baseURL  string
+	resolved bool
+	probedAt time.Time
 }
 
 func newTruyenQQProvider(baseURL string, fallbacks ...string) *TruyenQQProvider {
@@ -46,18 +48,28 @@ func newTruyenQQProvider(baseURL string, fallbacks ...string) *TruyenQQProvider 
 	}
 }
 
-// resolveDomain picks a reachable mirror on first use, so that starting the
-// app does not wait for the network.
-func (p *TruyenQQProvider) resolveDomain() {
-	p.domainOnce.Do(func() {
-		domains := append([]string{p.baseURL}, p.fallbacks...)
-		for _, domain := range domains {
-			if p.tryDomain(domain) {
-				return
-			}
+// base returns the mirror in use, picking a reachable one on first use, so
+// that starting the app does not wait for the network. While none answers
+// (offline) the primary is used and the mirrors are probed again later.
+func (p *TruyenQQProvider) base() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.resolved || time.Since(p.probedAt) < probeRetryDelay {
+		return p.baseURL
+	}
+	for _, domain := range append([]string{p.baseURL}, p.fallbacks...) {
+		if p.tryDomain(domain) {
+			p.baseURL, p.resolved = domain, true
+			break
 		}
-	})
+	}
+	p.probedAt = time.Now()
+	return p.baseURL
 }
+
+// probeRetryDelay keeps the requests of one screen from each waiting for the
+// same failing probes.
+const probeRetryDelay = 30 * time.Second
 
 // probeTimeout bounds each mirror probe, so being offline does not stall the
 // first TruyenQQ request for long. The probe deliberately ignores the caller's
@@ -77,11 +89,7 @@ func (p *TruyenQQProvider) tryDomain(domain string) bool {
 		return false
 	}
 	resp.Body.Close()
-	if resp.StatusCode == http.StatusOK {
-		p.baseURL = domain
-		return true
-	}
-	return false
+	return resp.StatusCode == http.StatusOK
 }
 
 func (p *TruyenQQProvider) Name() string {
@@ -89,8 +97,7 @@ func (p *TruyenQQProvider) Name() string {
 }
 
 func (p *TruyenQQProvider) Search(ctx context.Context, keyword string) ([]models.Manga, error) {
-	p.resolveDomain()
-	endpoint := resolveURL(p.baseURL, "/frontend/search/search")
+	endpoint := resolveURL(p.base(), "/frontend/search/search")
 
 	form := url.Values{
 		"search": {keyword},
@@ -106,7 +113,7 @@ func (p *TruyenQQProvider) Search(ctx context.Context, keyword string) ([]models
 		// The HTML search endpoint requires these exact headers to return HTML.
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
 		req.Header.Set("X-Requested-With", "XMLHttpRequest")
-		req.Header.Set("Referer", p.baseURL)
+		req.Header.Set("Referer", p.base())
 		return req, nil
 	})
 	if err != nil {
@@ -183,14 +190,12 @@ func TruyenQQPath(href string) string {
 }
 
 func (p *TruyenQQProvider) coverReferer() string {
-	p.resolveDomain()
-	return p.baseURL
+	return p.base()
 }
 
 // pageReferer resolves a chapter path against the mirror currently in use.
 func (p *TruyenQQProvider) pageReferer(chapterID string) string {
-	p.resolveDomain()
-	return resolveURL(p.baseURL, chapterID)
+	return resolveURL(p.base(), chapterID)
 }
 
 // listURL builds a paginated list URL: /path[/trang-N][?query]. Both mirrors
@@ -204,7 +209,7 @@ func (p *TruyenQQProvider) listURL(path string, page int, query url.Values) stri
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
-	return resolveURL(p.baseURL, u)
+	return resolveURL(p.base(), u)
 }
 
 func (p *TruyenQQProvider) fetchList(ctx context.Context, endpoint string) ([]models.Manga, error) {
@@ -214,7 +219,7 @@ func (p *TruyenQQProvider) fetchList(ctx context.Context, endpoint string) ([]mo
 			return nil, fmt.Errorf("tạo request: %w", err)
 		}
 		req.Header.Set("User-Agent", browserUserAgent)
-		req.Header.Set("Referer", p.baseURL)
+		req.Header.Set("Referer", p.base())
 		return req, nil
 	})
 	if err != nil {
@@ -228,7 +233,6 @@ func (p *TruyenQQProvider) fetchList(ctx context.Context, endpoint string) ([]mo
 }
 
 func (p *TruyenQQProvider) FetchLatest(ctx context.Context, page int) ([]models.Manga, error) {
-	p.resolveDomain()
 	page = max(1, page)
 	mangas, err := p.fetchList(ctx, p.listURL("/truyen-moi-cap-nhat", page, nil))
 	if err != nil {
@@ -244,7 +248,6 @@ func (p *TruyenQQProvider) FetchLatest(ctx context.Context, page int) ([]models.
 // and sort parameters. Without a genre the sites only offer fixed lists, so
 // status wins over sort, and unsupported combinations show the latest list.
 func (p *TruyenQQProvider) Filter(ctx context.Context, opts FilterOptions) ([]models.Manga, error) {
-	p.resolveDomain()
 	page := max(1, opts.Page)
 	genre, err := genreSlug(truyenqqGenres, opts.Genre)
 	if err != nil {
@@ -281,8 +284,7 @@ func (p *TruyenQQProvider) Filter(ctx context.Context, opts FilterOptions) ([]mo
 }
 
 func (p *TruyenQQProvider) FetchChapters(ctx context.Context, mangaURL string) ([]models.Chapter, error) {
-	p.resolveDomain()
-	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.baseURL, mangaURL))
+	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.base(), mangaURL))
 	if err != nil {
 		return nil, err
 	}
@@ -305,8 +307,7 @@ func (p *TruyenQQProvider) FetchChapters(ctx context.Context, mangaURL string) (
 }
 
 func (p *TruyenQQProvider) lookupCover(ctx context.Context, mangaID string) (string, error) {
-	p.resolveDomain()
-	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.baseURL, mangaID))
+	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.base(), mangaID))
 	if err != nil {
 		return "", err
 	}
@@ -314,8 +315,7 @@ func (p *TruyenQQProvider) lookupCover(ctx context.Context, mangaID string) (str
 }
 
 func (p *TruyenQQProvider) FetchPages(ctx context.Context, chapterID string) ([]string, error) {
-	p.resolveDomain()
-	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.baseURL, chapterID))
+	doc, err := getDoc(ctx, p.httpClient, resolveURL(p.base(), chapterID))
 	if err != nil {
 		return nil, err
 	}
