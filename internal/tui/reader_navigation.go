@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"context"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/api"
 )
@@ -25,13 +27,21 @@ func (m *ReaderModel) scheduleDownloads() []tea.Cmd {
 	for len(m.downloading) < api.MaxConcurrentPageDownloads && m.downloadPos < len(m.downloadOrder) {
 		idx := m.downloadOrder[m.downloadPos]
 		m.downloadPos++
-		if len(m.imageData[idx]) > 0 {
+		// The order is rebuilt when the reader jumps ahead.
+		if _, running := m.downloading[idx]; running || m.failed[idx] != nil || len(m.imageData[idx]) > 0 {
 			continue
 		}
 		m.downloading[idx] = struct{}{}
-		cmds = append(cmds, downloadOne(m.provider, m.chapterID, m.urls, idx))
+		cmds = append(cmds, downloadOne(m.ctx, m.provider, m.chapterID, m.urls, idx))
 	}
 	return cmds
+}
+
+// downloadFrom makes page idx the next one to download.
+func (m *ReaderModel) downloadFrom(idx int) []tea.Cmd {
+	m.downloadOrder = m.buildDownloadOrder(idx)
+	m.downloadPos = 0
+	return m.scheduleDownloads()
 }
 
 // buildDownloadOrder takes the current page first, then the pages after it,
@@ -70,6 +80,8 @@ func (m ReaderModel) nextRenderIndex() int {
 
 // applyPreloadedChapter opens the preloaded next chapter without fetching it again.
 func (m *ReaderModel) applyPreloadedChapter(nextID string) {
+	m.cancel()
+	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.chapterID = nextID
 	m.chapterIndex++
 	if m.chapterIndex >= 0 && m.chapterIndex < len(m.allChapterNumbers) {
