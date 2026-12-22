@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"time"
@@ -15,6 +16,7 @@ type downloadProgressMsg struct {
 	chapterID string
 	err       error
 	data      []byte
+	urls      []string // new links for the whole chapter, when the old ones expired
 }
 
 type renderDoneMsg struct {
@@ -48,6 +50,11 @@ type imageSavedMsg struct {
 }
 
 type ReaderModel struct {
+	// ctx covers the downloads of the open chapter; cancel stops them when the
+	// chapter is left.
+	ctx    context.Context
+	cancel context.CancelFunc
+
 	mangaID           string
 	mangaTitle        string
 	coverURL          string // saved with history, for the /his preview
@@ -72,6 +79,7 @@ type ReaderModel struct {
 	// the error on that page only and `r` retries it.
 	failed           map[int]error
 	renderer         imgrender.Renderer
+	frames           *frameOrder
 	downloaded       int
 	total            int
 	step             readerStep
@@ -84,6 +92,7 @@ type ReaderModel struct {
 	// preload is not retried on every page flip.
 	preloadTried string
 	flashMsg     string
+	pageInput    string // page number being typed
 	hideFooter   bool
 	// Webtoon (fit-width) mode, see reader_webtoon.go.
 	fitWidth  bool
@@ -116,7 +125,10 @@ const (
 )
 
 func NewReaderModel(mangaID, mangaTitle, chapterID, chapterNumber string, allChapterIDs []string, chapterIndex, startPage int, provider api.MangaProvider) ReaderModel {
+	ctx, cancel := context.WithCancel(context.Background())
 	return ReaderModel{
+		ctx:           ctx,
+		cancel:        cancel,
 		mangaID:       mangaID,
 		mangaTitle:    mangaTitle,
 		chapterID:     chapterID,
@@ -126,6 +138,7 @@ func NewReaderModel(mangaID, mangaTitle, chapterID, chapterNumber string, allCha
 		startPage:     startPage,
 		provider:      provider,
 		renderer:      imgrender.New(),
+		frames:        new(frameOrder),
 		imageCache:    make(map[int]imgrender.RenderedImage),
 		downloading:   make(map[int]struct{}),
 		failed:        make(map[int]error),
@@ -146,7 +159,7 @@ type readerFirstFrameMsg struct{}
 
 func (m ReaderModel) Init() tea.Cmd {
 	return tea.Batch(
-		fetchPagesCmd(m.provider, m.chapterID),
+		fetchPagesCmd(m.ctx, m.provider, m.chapterID),
 		tea.Tick(readerFirstFrameDelay, func(time.Time) tea.Msg { return readerFirstFrameMsg{} }),
 	)
 }
@@ -198,6 +211,15 @@ func (m ReaderModel) update(msg tea.Msg) (ReaderModel, tea.Cmd) {
 		return m, nil
 	case tea.WindowSizeMsg:
 		return m.handleWindowSize(msg)
+	case rendererMsg:
+		m.renderer = msg.renderer
+		for i := range m.failed {
+			if len(m.imageData[i]) > 0 {
+				delete(m.failed, i) // only the old renderer could not draw it
+			}
+		}
+		m.lastFrame, m.lastPage = "", image.Rectangle{}
+		return m.renderAgain()
 	case readerFirstFrameMsg:
 		// Force a repaint: a frame emitted before this tick may have been
 		// erased by the renderer's transition flush.

@@ -6,7 +6,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/api"
 	"github.com/KabosuNeko/Futon/internal/storage"
+	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 	"github.com/KabosuNeko/Futon/internal/updater"
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
 type ViewMangaMsg struct {
@@ -79,6 +81,9 @@ type AppModel struct {
 	readerFitWidth   bool
 	readerHideFooter bool
 
+	kittyReply  bool   // the terminal said it knows Kitty graphics
+	imageNotice string // the notice shown when no image can be drawn
+
 	startCmd tea.Cmd // opens the last manga (futon continue); nil otherwise
 }
 
@@ -116,7 +121,11 @@ func NewAppModel(version string) AppModel {
 }
 
 func (m AppModel) Init() tea.Cmd {
-	return tea.Batch(m.search.Init(), checkForUpdateCmd(m.appVersion), m.startCmd)
+	cmds := []tea.Cmd{m.search.Init(), checkForUpdateCmd(m.appVersion), m.startCmd}
+	if imgrender.CanAsk() {
+		cmds = append(cmds, tea.RequestImageSupport)
+	}
+	return tea.Batch(cmds...)
 }
 
 // ContinueReading makes the app start in the most recently read manga. It
@@ -140,6 +149,33 @@ func (m AppModel) ContinueReading() (AppModel, bool, error) {
 		m.state = stateChapters
 	}
 	return m, true, nil
+}
+
+// rendererMsg replaces the renderer that was picked from the environment.
+type rendererMsg struct{ renderer imgrender.Renderer }
+
+func (m AppModel) setRenderer(msg rendererMsg) (AppModel, tea.Cmd) {
+	var cmd tea.Cmd
+	if m.state == stateSearch {
+		var sm tea.Model
+		sm, cmd = m.search.Update(msg)
+		m.search = sm.(SearchModel)
+	} else {
+		m.search, cmd = m.search.update(msg) // paints nothing over the other screen
+	}
+	cmds := []tea.Cmd{cmd}
+	if m.state == stateReader {
+		rm, cmd := m.reader.Update(msg)
+		m.reader = rm.(ReaderModel)
+		cmds = append(cmds, cmd)
+	}
+	none, _ := msg.renderer.(imgrender.None)
+	if none.Reason != "" || m.imageNotice != "" && m.search.systemMsg == m.imageNotice {
+		m, cmd = m.showNotice(none.Reason)
+		cmds = append(cmds, cmd)
+	}
+	m.imageNotice = none.Reason
+	return m, tea.Batch(cmds...)
 }
 
 func checkForUpdateCmd(currentVersion string) tea.Cmd {
@@ -167,9 +203,25 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.search = sm.(SearchModel)
 		cm, cc := m.chapter.Update(msg)
 		m.chapter = cm.(ChapterListModel)
+		if m.state != stateReader {
+			return m, tea.Batch(sc, cc) // a new reader is given the size
+		}
 		rm, rc := m.reader.Update(msg)
 		m.reader = rm.(ReaderModel)
 		return m, tea.Batch(sc, cc, rc)
+
+	case uv.KittyGraphicsEvent:
+		// Only the support query gets a reply: every other command has q=2.
+		m.kittyReply = m.kittyReply || string(msg.Payload) == "OK"
+		return m, nil
+
+	case tea.ImageSupportMsg:
+		imgrender.SetCellSize(msg.CellWidth, msg.CellHeight)
+		kittyReply := m.kittyReply
+		return m, func() tea.Msg { return rendererMsg{imgrender.Detect(msg.Protocol, kittyReply)} }
+
+	case rendererMsg:
+		return m.setRenderer(msg)
 
 	case ViewMangaMsg:
 		provider, ok := m.findProvider(msg.ProviderName)
@@ -215,6 +267,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.reader = NewReaderModel(msg.MangaID, msg.MangaTitle, msg.ChapterID, msg.ChapterNumber, msg.AllChapterIDs, msg.ChapterIndex, msg.StartPageIndex, m.currentProvider)
 		m.reader.allChapterNumbers = msg.AllChapterNumbers
 		m.reader.coverURL = m.chapter.coverURL
+		m.reader.renderer = m.search.renderer
 		m.reader.fitWidth = m.readerFitWidth
 		m.reader.hideFooter = m.readerHideFooter
 		if m.width > 0 && m.height > 0 {

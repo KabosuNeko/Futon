@@ -331,7 +331,7 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			if msg.coverURL == "" {
 				return m, m.lookupCover(focused)
 			}
-			return m, fetchAndRenderCoverCmd(m.renderer, m.providerByName(focused.Provider), msg.mangaID, msg.coverURL, m.previewBox())
+			return m, fetchAndRenderCoverCmd(m.providerByName(focused.Provider), msg.mangaID, msg.coverURL, m.previewBox())
 		}
 		return m, nil
 
@@ -365,6 +365,10 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			return m, tea.Raw(m.coverSequence(msg.key))
 		}
 		return m, nil
+
+	case rendererMsg:
+		m.renderer = msg.renderer
+		return m, m.updateFocusedCover()
 
 	case noticeMsg:
 		m.systemMsg = string(msg)

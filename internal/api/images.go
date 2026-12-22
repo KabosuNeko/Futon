@@ -27,6 +27,15 @@ type (
 	coverLooker interface {
 		lookupCover(ctx context.Context, mangaID string) (string, error)
 	}
+	// readerPager lists smaller versions of a chapter's pages for reading on
+	// screen; FetchPages lists the originals. Its links may expire.
+	readerPager interface {
+		readerPages(ctx context.Context, chapterID string) ([]string, error)
+	}
+	// imageReporter is told how each page download went.
+	imageReporter interface {
+		reportImage(imageURL string, res imageResult, took time.Duration)
+	}
 )
 
 // imageClient bounds image downloads; a stalled CDN must not hang a reader
@@ -61,8 +70,8 @@ func FetchCover(ctx context.Context, p MangaProvider, coverURL string) ([]byte, 
 	if a, ok := p.(imageAgent); ok {
 		userAgent = a.imageUserAgent()
 	}
-	data, _, err := fetchImage(ctx, coverURL, userAgent, referer)
-	return data, err
+	res, _, err := fetchImage(ctx, coverURL, userAgent, referer)
+	return res.data, err
 }
 
 // LookupCover finds the cover URL of mangaID on its source.
@@ -76,6 +85,37 @@ func LookupCover(ctx context.Context, p MangaProvider, mangaID string) (string, 
 		err = fmt.Errorf("không tìm thấy ảnh bìa")
 	}
 	return cover, err
+}
+
+// ReaderPages lists the page images to show in the reader.
+func ReaderPages(ctx context.Context, p MangaProvider, chapterID string) ([]string, error) {
+	if r, ok := p.(readerPager); ok {
+		return r.readerPages(ctx, chapterID)
+	}
+	return p.FetchPages(ctx, chapterID)
+}
+
+// HasReducedPages reports whether ReaderPages lists smaller images than
+// FetchPages, so reader pages must not be saved in place of the originals.
+func HasReducedPages(p MangaProvider) bool {
+	_, ok := p.(readerPager)
+	return ok
+}
+
+// DownloadReaderPage downloads page index of urls (from ReaderPages). When a
+// source whose links expire fails, it asks for the links again and tries once
+// more; fresh is then the new list, for the pages still to come.
+func DownloadReaderPage(ctx context.Context, p MangaProvider, chapterID string, urls []string, index int) (data []byte, fresh []string, err error) {
+	data, err = DownloadPage(ctx, p, chapterID, urls[index])
+	if err == nil || ctx.Err() != nil || !HasReducedPages(p) {
+		return data, nil, err
+	}
+	fresh, listErr := ReaderPages(ctx, p, chapterID)
+	if listErr != nil || len(fresh) != len(urls) {
+		return nil, nil, err
+	}
+	data, err = DownloadPage(ctx, p, chapterID, fresh[index])
+	return data, fresh, err
 }
 
 // DownloadPage fetches one page image of chapterID with the headers the
@@ -97,9 +137,13 @@ func DownloadPage(ctx context.Context, p MangaProvider, chapterID, imageURL stri
 				return nil, err
 			}
 		}
-		data, retry, err := fetchImage(ctx, imageURL, userAgent, referer)
+		start := time.Now()
+		res, retry, err := fetchImage(ctx, imageURL, userAgent, referer)
+		if r, ok := p.(imageReporter); ok && ctx.Err() == nil {
+			r.reportImage(imageURL, res, time.Since(start))
+		}
 		if err == nil {
-			return data, nil
+			return res.data, nil
 		}
 		if !retry || ctx.Err() != nil {
 			return nil, err
@@ -109,12 +153,19 @@ func DownloadPage(ctx context.Context, p MangaProvider, chapterID, imageURL stri
 	return nil, lastErr
 }
 
+// imageResult is the outcome of one image request; data is nil on failure.
+type imageResult struct {
+	data   []byte
+	bytes  int  // body bytes received, also on failure
+	cached bool // the server had it cached (X-Cache: HIT)
+}
+
 // fetchImage performs one image request. retry reports whether the failure
 // is transient.
-func fetchImage(ctx context.Context, rawURL, userAgent, referer string) (data []byte, retry bool, err error) {
+func fetchImage(ctx context.Context, rawURL, userAgent, referer string) (res imageResult, retry bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, false, err
+		return res, false, err
 	}
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "image/webp,image/png,image/jpeg,image/gif,*/*;q=0.8")
@@ -124,29 +175,32 @@ func fetchImage(ctx context.Context, rawURL, userAgent, referer string) (data []
 
 	resp, err := imageClient.Do(req)
 	if err != nil {
-		return nil, true, fmt.Errorf("tải ảnh: %w", unwrapURLError(err))
+		return res, true, fmt.Errorf("tải ảnh: %w", unwrapURLError(err))
 	}
 	defer resp.Body.Close()
+	res.cached = strings.HasPrefix(resp.Header.Get("X-Cache"), "HIT")
 	if resp.StatusCode != http.StatusOK {
 		transient := resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests
-		return nil, transient, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return res, transient, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	// One byte past the cap tells an oversized image from one exactly at it.
-	data, err = io.ReadAll(io.LimitReader(resp.Body, maxImageBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxImageBytes+1))
+	res.bytes = len(data)
 	if err != nil {
-		return nil, true, err
+		return res, true, err
 	}
 	if len(data) > maxImageBytes {
-		return nil, false, fmt.Errorf("ảnh quá lớn (> %d MB)", maxImageBytes>>20)
+		return res, false, fmt.Errorf("ảnh quá lớn (> %d MB)", maxImageBytes>>20)
 	}
 	if len(data) == 0 {
-		return nil, true, fmt.Errorf("ảnh rỗng")
+		return res, true, fmt.Errorf("ảnh rỗng")
 	}
 	// Bot checks and CDN error pages can answer 200 with HTML or JSON.
 	if strings.HasPrefix(http.DetectContentType(data), "text/") {
-		return nil, false, fmt.Errorf("máy chủ không trả về ảnh")
+		return res, false, fmt.Errorf("máy chủ không trả về ảnh")
 	}
-	return data, false, nil
+	res.data = data
+	return res, false, nil
 }
 
 // DownloadChapterPages downloads every page of a chapter a few at a time,

@@ -95,6 +95,7 @@ func TestBatchExportProgressRoutesToChapterWhileReading(t *testing.T) {
 	app.chapter = NewChapterListModel("m1", "Title", nil)
 	app.chapter.cancelExport = func() {}
 	app.state = stateReader
+	app.reader = NewReaderModel("m1", "Title", "c1", "1", nil, 0, 0, nil)
 
 	updated, _ := app.Update(batchExportMsg{mangaID: "m1", done: 3, total: 3, final: true, destDir: "/x"})
 	app = updated.(AppModel)

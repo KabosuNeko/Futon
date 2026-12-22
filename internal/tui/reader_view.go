@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"strings"
+	"sync/atomic"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/api"
@@ -34,11 +35,19 @@ func paintFrame(frame string) tea.Cmd {
 	return tea.Raw("\x1b[?2026h" + frame + "\x1b[?2026l")
 }
 
+// frameOrder numbers the reader's frames. Commands run at the same time, so an
+// older frame could be written after a newer one and stay on screen.
+type frameOrder struct {
+	newest  atomic.Int64
+	painted atomic.Int64
+}
+
 const clearScreenSeq = "\x1b[H\x1b[2J"
 
 // paintCmd paints frame. A Sixel page that follows another is drawn over it
 // instead of after a screen clear, which terminals without synchronized
-// updates (xterm, Konsole) show as a blink; Sixel images are opaque. Before
+// updates (xterm, Konsole) show as a blink; Sixel images are opaque, and so are the
+// placeholder cells of a Kitty image inside tmux. Before
 // the new page, every cell where the old page shows outside the new one is
 // erased (the new page repaints its part of a shared edge cell). Konsole drops
 // a whole image once a cell of it is erased, so there a page smaller than the
@@ -74,7 +83,17 @@ func (m *ReaderModel) paintCmd(frame string) tea.Cmd {
 		out = b.String() + strings.TrimPrefix(frame, clearScreenSeq)
 	}
 	m.lastFrame, m.lastPage = frame, page
-	return paintFrame(out)
+	order := m.frames
+	n := order.newest.Add(1)
+	return func() tea.Msg {
+		if order.newest.Load() != n {
+			return nil
+		}
+		if order.painted.Swap(n) != n-1 {
+			out = frame // the page to draw over never got on screen
+		}
+		return paintFrame(out)()
+	}
 }
 
 // screenSize is the terminal size, or the last WindowSizeMsg when unknown.
@@ -107,14 +126,15 @@ func (m ReaderModel) frameContent() string {
 
 	case stepRead:
 		img, cached := m.currentFrame()
-		if pageErr, failed := m.failed[m.currentIdx]; failed && !m.isLoading {
+		if none, ok := m.renderer.(imgrender.None); ok {
+			b.WriteString(m.centerText(none.Reason))
+		} else if pageErr, failed := m.failed[m.currentIdx]; failed && !m.isLoading {
 			b.WriteString(m.centerText(fmt.Sprintf("Lỗi trang %d: %v — [r] Thử lại", m.currentIdx+1, pageErr)))
 		} else if !cached || m.isLoading {
 			if m.validCurrentImage() {
 				return ""
 			}
 			b.WriteString(m.centerText(fmt.Sprintf("Đang tải trang %d...", m.currentIdx+1)))
-			return b.String()
 		} else {
 			b.WriteString(m.centeredImage(img))
 		}
@@ -132,10 +152,14 @@ func (m ReaderModel) frameContent() string {
 			b.WriteString(styledFooter)
 		}
 
-		if m.flashMsg != "" {
+		notice := m.flashMsg
+		if m.pageInput != "" {
+			notice = fmt.Sprintf("Đến trang: %s█  [enter] Mở  [esc] Hủy", m.pageInput)
+		}
+		if notice != "" {
 			// One row only: a wrapped flash would spill onto the footer row.
 			// Raw output: titles saved before CleanText existed must not carry escapes.
-			flash := runewidth.Truncate(api.CleanText(m.flashMsg), max(1, w-2), "…")
+			flash := runewidth.Truncate(api.CleanText(notice), max(1, w-2), "…")
 			flashCol := max(1, (w-runewidth.StringWidth(flash))/2)
 			flashRow := max(1, h-1)
 			if m.hideFooter {
@@ -153,6 +177,13 @@ func (m ReaderModel) frameContent() string {
 
 	case stepError:
 		b.WriteString(m.centerText(fmt.Sprintf("Lỗi: %v", m.err)))
+		b.WriteString("\x1b[2B\r") // two rows below the message
+		hint := "[r] Thử lại  [⇧↑/⇧↓] Chap khác  [esc] Quay lại"
+		w, _ := m.screenSize()
+		if pad := (w - runewidth.StringWidth(hint)) / 2; pad > 0 {
+			fmt.Fprintf(&b, "\x1b[%dC", pad)
+		}
+		b.WriteString(dimStyle.Render(runewidth.Truncate(hint, max(1, w), "…")))
 		return b.String()
 	}
 
@@ -211,6 +242,7 @@ func (m ReaderModel) footerText(width int) string {
 		hints = append(hints, footerHint{"[→] Chap tiếp", 8})
 	}
 	hints = append(hints,
+		footerHint{"[số] Đến trang", 7},
 		footerHint{"[ctrl+e] Xuất CBZ", 6},
 		footerHint{"[ctrl+d] Lưu ảnh", 5},
 		footerHint{"[ctrl+h] Ẩn gợi ý", 7},

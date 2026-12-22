@@ -83,9 +83,8 @@ func TestSearchTabCycleAndFilterModal(t *testing.T) {
 
 func TestReaderMouseClicks(t *testing.T) {
 	m := NewReaderModel("m1", "Title", "c1", "1", []string{"c1"}, 0, 0, nil)
+	m.loadPages(make([]string, 3))
 	m.step = stepRead
-	m.total = 3
-	m.currentIdx = 0
 	m.width = 80
 
 	newM, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 60})
