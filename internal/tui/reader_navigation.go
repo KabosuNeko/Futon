@@ -29,7 +29,7 @@ func (m *ReaderModel) scheduleDownloads() []tea.Cmd {
 			continue
 		}
 		m.downloading[idx] = struct{}{}
-		cmds = append(cmds, downloadOne(m.provider, m.chapterID, m.urls[idx], idx))
+		cmds = append(cmds, downloadOne(m.provider, m.chapterID, m.urls, idx))
 	}
 	return cmds
 }

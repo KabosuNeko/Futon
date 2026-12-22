@@ -52,6 +52,9 @@ func (m ReaderModel) handleDownloadProgress(msg downloadProgressMsg) (ReaderMode
 	if msg.index < 0 || msg.index >= len(m.imageData) {
 		return m, nil
 	}
+	if len(msg.urls) == len(m.urls) {
+		m.urls = msg.urls
+	}
 	if msg.err != nil {
 		// One bad page must not end the chapter: mark it and keep going.
 		delete(m.downloading, msg.index)
