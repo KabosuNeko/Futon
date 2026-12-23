@@ -288,7 +288,7 @@ func TestMangaDexKeepsChaptersThatRestartInEachVolume(t *testing.T) {
 
 	// The API orders equal numbers at random; b2 is another group's copy of b.
 	got := list(`b "2" 1`, `a "1" 1`, `b2 "2" 1`, `j "10" 1`, `n null 1`, `c "1" 2`, `d "2" 2`, `e null 3`)
-	if want := "a|1|1, c|1|2, b|2|1, d|2|2, e||3, j|10|1, n|none|1"; got != want {
+	if want := "a|1|1, c|1|2, b|2|1, d|2|2, j|10|1, n|none|1, e||3"; got != want {
 		t.Errorf("restarting numbers = %q, want %q", got, want)
 	}
 	// New uploads often have no volume yet: they are listed on their own after
@@ -296,6 +296,11 @@ func TestMangaDexKeepsChaptersThatRestartInEachVolume(t *testing.T) {
 	got = list(`a "1" 1`, `n null 1`, `b "2" 1`, `n2 null 2`, `c "1" 2`, `d "2" 2`, `n3 null 3`, `e "1" 3`)
 	if want := "a|1|1, c|1|2, e|1|3, b|2|1, d|2|2, n|none|1, n2|none|2, n3|none|3"; got != want {
 		t.Errorf("uploads without a volume = %q, want %q", got, want)
+	}
+	// A number of its own without a volume goes there too, in number order.
+	got = list(`a "1" 1`, `b "2" 1`, `n null 1`, `z null 2`)
+	if want := "a|1|1, b|2|1, n|none|1, z||2"; got != want {
+		t.Errorf("end of a volume without tags = %q, want %q", got, want)
 	}
 	// Copies of one chapter, one of them without a volume, stay merged.
 	if got := list(`a null 1`, `a2 "1" 1`, `b "1" 2`, `b2 "1" 2`); got != "a||1, b||2" {

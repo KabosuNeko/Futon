@@ -277,7 +277,6 @@ func (m *MangaDexProvider) FetchChapters(ctx context.Context, mangaID string) ([
 func listChapters(feed []mangadexChapter) []models.Chapter {
 	volumes := make(map[string][]string) // by chapter number
 	named := make(map[string]string)     // a known volume, by chapter number
-	last := make(map[string]float64)     // highest volume, by chapter number
 	restarts := false
 	for _, data := range feed {
 		n, v := data.Attributes.Chapter, data.Attributes.Volume
@@ -290,9 +289,6 @@ func listChapters(feed []mangadexChapter) []models.Chapter {
 		}
 		restarts = restarts || named[n] != "" && named[n] != v
 		named[n] = v
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			last[n] = max(last[n], f)
-		}
 	}
 
 	type placed struct {
@@ -301,7 +297,6 @@ func listChapters(feed []mangadexChapter) []models.Chapter {
 	}
 	var all []placed
 	seen := make(map[[2]string]bool)
-	current := 0.0
 	for _, data := range feed {
 		ch := data.toChapter()
 		if ch.Number != "" {
@@ -314,15 +309,9 @@ func listChapters(feed []mangadexChapter) []models.Chapter {
 			}
 			seen[key] = true
 		}
-		// The newest chapters often have no volume yet: they follow the
-		// number before them, or all volumes when their number is taken.
-		if v, ok := last[ch.Number]; ok {
-			current = v
-		}
-		at := current
-		if v, err := strconv.ParseFloat(data.Attributes.Volume, 64); err == nil {
-			at = v
-		} else if ch.Volume != "" {
+		// The newest chapters often have no volume yet: they go last.
+		at, err := strconv.ParseFloat(data.Attributes.Volume, 64)
+		if err != nil {
 			at = math.Inf(1)
 		}
 		all = append(all, placed{ch, at})
