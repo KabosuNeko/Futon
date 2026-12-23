@@ -56,6 +56,9 @@ func TestImageClientHasTimeout(t *testing.T) {
 	if imageClient.Timeout <= 0 {
 		t.Fatal("image client has no timeout; a stalled CDN would hang a page or an export")
 	}
+	if imageClient.Timeout < 4*imageStallTimeout {
+		t.Errorf("%v in all cuts off originals on a slow connection", imageClient.Timeout)
+	}
 }
 
 func TestDownloadPageMangaDexHeaders(t *testing.T) {
