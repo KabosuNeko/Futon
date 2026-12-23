@@ -23,6 +23,13 @@ func httpGet(ctx context.Context, client *http.Client, endpoint, userAgent strin
 	})
 }
 
+// RateLimitError is an HTTP 429; Wait is how long the server asks to wait.
+type RateLimitError struct{ Wait time.Duration }
+
+func (e *RateLimitError) Error() string {
+	return fmt.Sprintf("HTTP 429: nguồn giới hạn số yêu cầu, thử lại sau %v", e.Wait.Round(time.Second))
+}
+
 // httpDo retries network errors and 5xx responses with incremental backoff,
 // and a 429 once, after the wait the server asks for.
 // The builder runs per attempt so POST bodies and headers are rebuilt fresh;
@@ -54,13 +61,13 @@ func httpDo(ctx context.Context, client *http.Client, build func() (*http.Reques
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
 			continue
 		}
-		if resp.StatusCode == http.StatusTooManyRequests && !rateLimited {
+		if resp.StatusCode == http.StatusTooManyRequests {
 			resp.Body.Close()
-			rateLimited = true
 			wait := rateLimitWait(resp.Header, time.Now())
-			if wait > maxRateLimitWait {
-				return nil, fmt.Errorf("HTTP 429: nguồn giới hạn số yêu cầu, thử lại sau %v", wait.Round(time.Second))
+			if rateLimited || wait > maxRateLimitWait {
+				return nil, &RateLimitError{Wait: wait}
 			}
+			rateLimited = true
 			if err := sleepCtx(ctx, wait); err != nil {
 				return nil, err
 			}

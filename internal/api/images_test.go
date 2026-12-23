@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -305,5 +306,44 @@ func TestSlowImageIsNotCutOff(t *testing.T) {
 	}
 	if _, err := DownloadPage(context.Background(), nil, "c", srv.URL+"/stalled"); err == nil || strings.Contains(err.Error(), "canceled") {
 		t.Errorf("stalled image: err = %v, want a timeout", err)
+	}
+}
+
+func TestRateLimitErrorsCarryTheWait(t *testing.T) {
+	wait, requests := "0", 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		w.Header().Set("Retry-After", wait)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	var limited *RateLimitError
+
+	// Limited again right after the one wait: the caller may wait once more.
+	if _, err := httpGet(context.Background(), http.DefaultClient, srv.URL, "test"); !errors.As(err, &limited) {
+		t.Errorf("httpGet = %v, want a RateLimitError", err)
+	}
+
+	wait, requests = "45", 0
+	_, err := DownloadChapterPages(context.Background(), nil, "c", []string{srv.URL})
+	if !errors.As(err, &limited) || limited.Wait != 45*time.Second || requests != 1 {
+		t.Errorf("page = %v after %d requests, want the 45s wait reported after one", err, requests)
+	}
+}
+
+func TestPageWaitsAsLongAsTheServerAsks(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if requests++; requests == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Write([]byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"))
+	}))
+	defer srv.Close()
+	start := time.Now()
+	if _, err := DownloadPage(context.Background(), nil, "c", srv.URL); err != nil || time.Since(start) < time.Second {
+		t.Errorf("err = %v after %v, want the page after the 1s wait", err, time.Since(start))
 	}
 }

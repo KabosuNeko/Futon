@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,6 +52,32 @@ func exportChapterCBZ(ctx context.Context, provider api.MangaProvider, chapterID
 		return "", err
 	}
 	return export.ExportImagesToCBZ(mangaTitle, label, images, destDir)
+}
+
+const (
+	// exportRateLimitRetries is how often ctrl+a waits out a rate limit for
+	// one chapter.
+	exportRateLimitRetries = 3
+	// maxExportRateLimitWait is the longest such wait. MangaDex counts page
+	// lists per minute.
+	maxExportRateLimitWait = 2 * time.Minute
+)
+
+// exportChapterPatiently is exportChapterCBZ for ctrl+a, whose many requests
+// can hit the source's rate limit: it waits as long as the server asks.
+func exportChapterPatiently(ctx context.Context, provider api.MangaProvider, chapterID, mangaTitle, label, destDir string) error {
+	for retry := 0; ; retry++ {
+		_, err := exportChapterCBZ(ctx, provider, chapterID, mangaTitle, label, destDir)
+		var limited *api.RateLimitError
+		if !errors.As(err, &limited) || retry == exportRateLimitRetries || limited.Wait > maxExportRateLimitWait {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(limited.Wait):
+		}
+	}
 }
 
 func exportChapterCmd(provider api.MangaProvider, chapterID, mangaTitle, chapterNumber string) tea.Cmd {
@@ -121,7 +148,7 @@ func exportAllChaptersCmd(ctx context.Context, mangaID string, provider api.Mang
 						continue
 					}
 				}
-				_, err := exportChapterCBZ(ctx, provider, ch.ID, mangaTitle, label, mangaDir)
+				err := exportChapterPatiently(ctx, provider, ch.ID, mangaTitle, label, mangaDir)
 				if ctx.Err() != nil {
 					break
 				}

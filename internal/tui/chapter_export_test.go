@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/KabosuNeko/Futon/internal/api"
 	"github.com/KabosuNeko/Futon/internal/models"
 	"github.com/KabosuNeko/Futon/internal/storage"
 )
@@ -235,5 +237,52 @@ func TestChaptersWithTheSameNumberStayApart(t *testing.T) {
 	msg := cmd().(ViewChapterMsg)
 	if got := historyChapterLabel(storage.ReadHistory{ChapterNumber: msg.ChapterNumber}); got != "Vol. 2 Ch. 1" || msg.AllChapterNumbers[0] != "Vol. 1 Ch. 1" {
 		t.Errorf("history label = %q, reader labels = %v", got, msg.AllChapterNumbers)
+	}
+}
+
+// limitedProvider answers a number of page lists with a rate limit first.
+type limitedProvider struct {
+	pageProvider
+	limits *int
+	wait   time.Duration
+	calls  *int
+}
+
+func (p limitedProvider) FetchPages(ctx context.Context, chapterID string) ([]string, error) {
+	*p.calls++
+	if *p.limits > 0 {
+		*p.limits--
+		return nil, &api.RateLimitError{Wait: p.wait}
+	}
+	return p.pageProvider.FetchPages(ctx, chapterID)
+}
+
+func TestExportAllChaptersWaitsOutARateLimit(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"))
+	}))
+	defer srv.Close()
+	chapters := []models.Chapter{{ID: "a", Number: "1"}}
+	run := func(ctx context.Context, title string, limits int, wait time.Duration) (final batchExportMsg, calls int, took time.Duration) {
+		p := limitedProvider{pageProvider{pagedProvider{name: "P"}, srv.URL}, &limits, wait, &calls}
+		start := time.Now()
+		msgs := drainBatchExport(t, exportAllChaptersCmd(ctx, "m1", p, title, chapters))
+		return msgs[len(msgs)-1], calls, time.Since(start)
+	}
+
+	if got, calls, took := run(context.Background(), "A", 2, 100*time.Millisecond); got.done != 1 || calls != 3 || took < 200*time.Millisecond {
+		t.Errorf("limited twice: %+v after %d calls in %v, want the chapter after both waits", got, calls, took)
+	}
+	if got, calls, _ := run(context.Background(), "B", 99, 0); len(got.failed) != 1 || calls != 4 {
+		t.Errorf("always limited: %+v after %d calls, want a failed chapter after 4", got, calls)
+	}
+	if got, calls, took := run(context.Background(), "C", 99, time.Hour); len(got.failed) != 1 || calls != 1 || took > time.Second {
+		t.Errorf("an hour's wait: %+v after %d calls in %v, want it reported at once", got, calls, took)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	if got, _, took := run(ctx, "D", 99, time.Minute); !got.canceled || len(got.failed) != 0 || took > time.Second {
+		t.Errorf("cancelled while waiting: %+v after %v", got, took)
 	}
 }

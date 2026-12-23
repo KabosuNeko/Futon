@@ -152,9 +152,14 @@ func DownloadPage(ctx context.Context, p MangaProvider, chapterID, imageURL stri
 	}
 
 	var lastErr error
+	var limited *RateLimitError
 	for attempt := 0; attempt < imageMaxAttempts; attempt++ {
 		if attempt > 0 {
-			if err := sleepCtx(ctx, time.Duration(attempt)*imageRetryDelay); err != nil {
+			delay := time.Duration(attempt) * imageRetryDelay
+			if errors.As(lastErr, &limited) {
+				delay = max(delay, limited.Wait)
+			}
+			if err := sleepCtx(ctx, delay); err != nil {
 				return nil, err
 			}
 		}
@@ -166,7 +171,7 @@ func DownloadPage(ctx context.Context, p MangaProvider, chapterID, imageURL stri
 		if err == nil {
 			return res.data, nil
 		}
-		if !retry || ctx.Err() != nil {
+		if !retry || ctx.Err() != nil || errors.As(err, &limited) && limited.Wait > maxRateLimitWait {
 			return nil, err
 		}
 		lastErr = err
@@ -210,9 +215,11 @@ func fetchImage(ctx context.Context, rawURL, userAgent, referer string) (res ima
 	}
 	defer resp.Body.Close()
 	res.cached = strings.HasPrefix(resp.Header.Get("X-Cache"), "HIT")
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return res, true, &RateLimitError{Wait: rateLimitWait(resp.Header, time.Now())}
+	}
 	if resp.StatusCode != http.StatusOK {
-		transient := resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests
-		return res, transient, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return res, resp.StatusCode >= 500, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	// One byte past the cap tells an oversized image from one exactly at it.
 	data, err := io.ReadAll(io.LimitReader(stallReader{resp.Body, timer}, maxImageBytes+1))
