@@ -71,7 +71,9 @@ func (m ReaderModel) nextRenderIndex() int {
 		end = m.total
 	}
 	for i := start; i < end && i < len(m.imageData); i++ {
-		if _, cached := m.imageCache[i]; !cached && len(m.imageData[i]) > 0 {
+		_, cached := m.imageCache[i]
+		_, running := m.rendering[i]
+		if !cached && !running && m.failed[i] == nil && len(m.imageData[i]) > 0 {
 			return i
 		}
 	}

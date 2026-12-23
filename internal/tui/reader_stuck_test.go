@@ -2,10 +2,12 @@ package tui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 )
 
 func TestWebtoonScrollUpToFailedPageShowsItsError(t *testing.T) {
@@ -55,5 +57,51 @@ func TestExportWhilePagesArrive(t *testing.T) {
 	m.update(downloadProgressMsg{index: 0, chapterID: "c1", data: tinyPNG(t)})
 	if msg := (<-done).(cbzExportedMsg); msg.err != nil {
 		t.Fatal(msg.err)
+	}
+}
+
+// renderedPages runs cmd and lists the pages it rendered.
+func renderedPages(cmd tea.Cmd) []int {
+	var pages []int
+	for _, msg := range collectMessages(cmd) {
+		if r, ok := msg.(renderDoneMsg); ok {
+			pages = append(pages, r.index)
+		}
+	}
+	slices.Sort(pages)
+	return pages
+}
+
+func TestPagesAheadAreRenderedWhileReading(t *testing.T) {
+	m := newReadingModel(10)
+	for i := range 4 {
+		m.imageData[i] = tinyPNG(t)
+		m.setCached(i, imgrender.RenderedImage{WidthPx: 1, HeightPx: 1})
+	}
+	m.imageData[4] = tinyPNG(t)
+
+	m, cmd := m.goToPage(1)
+	if got := renderedPages(cmd); !slices.Equal(got, []int{4}) {
+		t.Errorf("turning to page index 1 rendered %v, want 4", got)
+	}
+	m, _ = m.goToPage(2)
+	_, cmd = m.update(downloadProgressMsg{index: 5, chapterID: "c1", data: tinyPNG(t)})
+	if got := renderedPages(cmd); !slices.Equal(got, []int{5}) {
+		t.Errorf("page index 5 arriving rendered %v, want 5", got)
+	}
+}
+
+func TestPageAheadIsRenderedOnce(t *testing.T) {
+	m := newReadingModel(3)
+	m.imageData[1] = tinyPNG(t)
+	first := renderedPages(m.continueLoading())
+	// Each scroll of a long page ends here, before the slow render does.
+	if again := renderedPages(m.continueLoading()); len(first) != 1 || len(again) != 0 {
+		t.Errorf("rendered %v, then %v while that was running", first, again)
+	}
+
+	m, _ = m.update(renderDoneMsg{index: 1, chapterID: "c1", err: errors.New("unknown format")})
+	if again := renderedPages(m.continueLoading()); len(again) != 0 {
+		t.Errorf("page that cannot be decoded rendered again: %v", again)
 	}
 }

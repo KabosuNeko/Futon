@@ -71,6 +71,9 @@ func (m ReaderModel) handleDownloadProgress(msg downloadProgressMsg) (ReaderMode
 	var cmds []tea.Cmd
 	if msg.index == m.currentIdx && m.validCurrentImage() {
 		cmds = append(cmds, m.startReading())
+	} else if m.step == stepRead && !m.isLoading {
+		cmd := m.continueLoading()
+		return m, cmd
 	}
 	cmds = append(cmds, m.scheduleDownloads()...)
 	if len(cmds) == 0 && m.step != stepRead && m.validCurrentImage() {
@@ -91,6 +94,7 @@ func (m ReaderModel) handleRenderDone(msg renderDoneMsg) (ReaderModel, tea.Cmd) 
 	if msg.chapterID != m.chapterID || msg.gen != m.renderGen {
 		return m, nil
 	}
+	delete(m.rendering, msg.index)
 	if msg.err != nil {
 		// Undecodable page (e.g. an unsupported format): same as a failed download.
 		m.markFailed(msg.index, msg.err)
@@ -111,6 +115,7 @@ func (m ReaderModel) handleRenderDone(msg renderDoneMsg) (ReaderModel, tea.Cmd) 
 func (m *ReaderModel) continueLoading() tea.Cmd {
 	cmds := m.scheduleDownloads()
 	if next := m.nextRenderIndex(); next >= 0 {
+		m.rendering[next] = struct{}{}
 		cmds = append(cmds, m.renderCmd(next))
 	}
 	return tea.Batch(cmds...)

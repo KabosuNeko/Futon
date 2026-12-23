@@ -18,7 +18,8 @@ const preloadTriggerOffset = 3
 func (m ReaderModel) loadCurrentPage() (ReaderModel, []tea.Cmd) {
 	if _, ok := m.getCached(m.currentIdx); ok {
 		m.isLoading = false
-		return m, nil
+		cmd := m.continueLoading()
+		return m, []tea.Cmd{cmd}
 	}
 	if _, failed := m.failed[m.currentIdx]; failed {
 		m.isLoading = false // show the page error instead of waiting

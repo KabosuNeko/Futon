@@ -69,6 +69,7 @@ type ReaderModel struct {
 	imageCache        map[int]imgrender.RenderedImage
 	// renderGen counts cache resets; a render started before one is dropped.
 	renderGen     int
+	rendering     map[int]struct{} // pages ahead being rendered
 	cacheOrder    []int
 	currentIdx    int
 	startPage     int
@@ -142,6 +143,7 @@ func NewReaderModel(mangaID, mangaTitle, chapterID, chapterNumber string, allCha
 		imageCache:    make(map[int]imgrender.RenderedImage),
 		downloading:   make(map[int]struct{}),
 		failed:        make(map[int]error),
+		rendering:     make(map[int]struct{}),
 		step:          stepFetchURLs,
 		width:         80,
 		height:        24,
