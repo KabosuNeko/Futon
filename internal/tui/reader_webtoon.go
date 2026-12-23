@@ -162,7 +162,8 @@ func (m ReaderModel) scrollPage(dir int) (ReaderModel, tea.Cmd) {
 		if m.scrollRow == 0 {
 			prevIdx, chapter := m.currentIdx, m.chapterID
 			nm, cmd := m.handlePrevPage()
-			if nm.chapterID == chapter && nm.currentIdx == prevIdx-1 {
+			_, failed := nm.failed[nm.currentIdx] // its error is shown instead
+			if !failed && nm.chapterID == chapter && nm.currentIdx == prevIdx-1 {
 				nm.scrollRow = bottomOfPage
 				nm.isLoading = true
 				return nm, tea.Batch(cmd, nm.renderCmd(nm.currentIdx))
