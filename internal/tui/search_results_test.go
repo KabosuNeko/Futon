@@ -166,3 +166,26 @@ func TestCursorFollowsItsMangaWhenResultsAreRanked(t *testing.T) {
 		}
 	}
 }
+
+func TestDownOnTheLastRowRetriesAFailedPage(t *testing.T) {
+	m := testSearchModel()
+	m.listMode, m.page, m.hasMore = resultsLatest, 1, true
+	m.results = []models.Manga{{ID: "a", Provider: "P"}}
+	down := func() {
+		updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+		m = updated.(SearchModel)
+	}
+	for try := 1; try <= 2; try++ {
+		before := m.pendingSeq
+		down()
+		down() // while the page loads: must not ask twice
+		if !m.loadingMore || m.page != 2 || m.pendingSeq != before+1 {
+			t.Fatalf("try %d: loadingMore=%v page=%d requests=%d, want page 2 requested once", try, m.loadingMore, m.page, m.pendingSeq-before)
+		}
+		updated, _ := m.Update(resultsMsg{Err: errors.New("offline"), RequestID: m.pendingSeq})
+		m = updated.(SearchModel)
+		if m.loadingMore || m.pendingSeq != before+1 {
+			t.Fatal("the failed page is requested again without a key press")
+		}
+	}
+}
