@@ -155,11 +155,11 @@ func DownloadPage(ctx context.Context, p MangaProvider, chapterID, imageURL stri
 	var limited *RateLimitError
 	for attempt := 0; attempt < imageMaxAttempts; attempt++ {
 		if attempt > 0 {
-			delay := time.Duration(attempt) * imageRetryDelay
+			delay, sleep := time.Duration(attempt)*imageRetryDelay, sleepCtx
 			if errors.As(lastErr, &limited) {
-				delay = max(delay, limited.Wait)
+				delay, sleep = max(delay, limited.Wait), WaitRateLimit
 			}
-			if err := sleepCtx(ctx, delay); err != nil {
+			if err := sleep(ctx, delay); err != nil {
 				return nil, err
 			}
 		}

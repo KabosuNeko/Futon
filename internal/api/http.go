@@ -30,6 +30,22 @@ func (e *RateLimitError) Error() string {
 	return fmt.Sprintf("HTTP 429: nguồn giới hạn số yêu cầu, thử lại sau %v", e.Wait.Round(time.Second))
 }
 
+type rateLimitNotice struct{}
+
+// WithRateLimitNotice returns a context whose requests call notify before they
+// wait out a rate limit. Page downloads call it from several goroutines.
+func WithRateLimitNotice(ctx context.Context, notify func(wait time.Duration)) context.Context {
+	return context.WithValue(ctx, rateLimitNotice{}, notify)
+}
+
+// WaitRateLimit waits out a rate limit, or until ctx is cancelled.
+func WaitRateLimit(ctx context.Context, d time.Duration) error {
+	if notify, ok := ctx.Value(rateLimitNotice{}).(func(time.Duration)); ok {
+		notify(d)
+	}
+	return sleepCtx(ctx, d)
+}
+
 // httpDo retries network errors and 5xx responses with incremental backoff,
 // and a 429 once, after the wait the server asks for.
 // The builder runs per attempt so POST bodies and headers are rebuilt fresh;
@@ -68,7 +84,7 @@ func httpDo(ctx context.Context, client *http.Client, build func() (*http.Reques
 				return nil, &RateLimitError{Wait: wait}
 			}
 			rateLimited = true
-			if err := sleepCtx(ctx, wait); err != nil {
+			if err := WaitRateLimit(ctx, wait); err != nil {
 				return nil, err
 			}
 			attempt = -1 // the next request is a fresh one, without backoff

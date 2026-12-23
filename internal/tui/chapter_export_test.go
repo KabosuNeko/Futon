@@ -286,3 +286,51 @@ func TestExportAllChaptersWaitsOutARateLimit(t *testing.T) {
 		t.Errorf("cancelled while waiting: %+v after %v", got, took)
 	}
 }
+
+func TestExportSaysHowLongItWaitsForARateLimit(t *testing.T) {
+	limits, calls := 1, 0
+	p := limitedProvider{pageProvider{pagedProvider{name: "MangaDex"}, "http://127.0.0.1:1"}, &limits, time.Minute, &calls}
+	m := NewAppModel("dev")
+	m.chapter = NewChapterListModel("m1", "T", p)
+	m.chapter.loading, m.chapter.chapters = false, []models.Chapter{{ID: "a", Number: "1"}, {ID: "b", Number: "2"}}
+	m.state = stateReader // the wait keeps counting while another chapter is read
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m.chapter.cancelExport = cancel
+	send := func(msg tea.Msg) tea.Cmd {
+		updated, cmd := m.Update(msg)
+		m = updated.(AppModel)
+		return cmd
+	}
+
+	// The real export says so before it starts to wait.
+	msg := exportAllChaptersCmd(ctx, "m1", p, "T", m.chapter.chapters)().(batchExportMsg)
+	if left := time.Until(msg.limitedUntil); left < 50*time.Second || left > time.Minute {
+		t.Fatalf("first message = %+v, want the end of a one-minute wait", msg)
+	}
+	msg.next, msg.done = nil, 1
+	if send(msg) == nil || m.chapter.flashMsg != "MangaDex giới hạn tốc độ, thử lại sau 60 giây (1/2)... [esc] Hủy" {
+		t.Errorf("flash = %q", m.chapter.flashMsg)
+	}
+	msg.limitedUntil = time.Now().Add(-55 * time.Second).Add(time.Minute) // 5 seconds left
+	m.chapter.limitedUntil = msg.limitedUntil
+	if send(exportWaitTickMsg(msg.limitedUntil)) == nil || !strings.Contains(m.chapter.flashMsg, "sau 5 giây") {
+		t.Errorf("later flash = %q, want 5 seconds left", m.chapter.flashMsg)
+	}
+
+	over := time.Now()
+	m.chapter.limitedUntil = over
+	send(exportWaitTickMsg(over))
+	if m.chapter.flashMsg != "Đang xuất 1/2 chapters ra CBZ... [esc] Hủy" {
+		t.Errorf("flash after the wait = %q, want the progress", m.chapter.flashMsg)
+	}
+
+	msg.limitedUntil = time.Now().Add(time.Minute)
+	send(msg)
+	m.state = stateChapters
+	send(tea.KeyPressMsg{Code: tea.KeyEscape})
+	send(exportWaitTickMsg(msg.limitedUntil))
+	if ctx.Err() == nil || m.chapter.flashMsg != "Đang hủy xuất CBZ..." {
+		t.Errorf("after esc: cancelled=%v flash=%q", ctx.Err() != nil, m.chapter.flashMsg)
+	}
+}

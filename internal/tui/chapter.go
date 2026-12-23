@@ -34,6 +34,10 @@ type ChapterListModel struct {
 	resumeChapterID string
 	// cancelExport stops a running ctrl+a export; nil when none is running.
 	cancelExport context.CancelFunc
+	// exportCount is how far that export is ("3/80"), and limitedUntil when
+	// the source's rate limit lets it go on.
+	exportCount  string
+	limitedUntil time.Time
 }
 
 func NewChapterListModel(mangaID, mangaTitle string, provider api.MangaProvider) ChapterListModel {
@@ -157,6 +161,7 @@ func (m ChapterListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			m.cancelExport = cancel
+			m.limitedUntil = time.Time{}
 			m.flashMsg = fmt.Sprintf("Đang xuất 0/%d chapters ra CBZ... [esc] Hủy", len(m.chapters))
 			return m, exportAllChaptersCmd(ctx, m.mangaID, m.provider, m.mangaTitle, m.chapters)
 
@@ -210,6 +215,12 @@ func (m ChapterListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case batchExportMsg:
 		return m.handleBatchExport(msg)
+
+	case exportWaitTickMsg:
+		if m.cancelExport == nil || !m.limitedUntil.Equal(time.Time(msg)) {
+			return m, nil // cancelled, or another wait began
+		}
+		return m.showExportStatus()
 
 	case cbzExportedMsg:
 		if msg.err != nil {

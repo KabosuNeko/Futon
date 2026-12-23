@@ -284,6 +284,11 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 
+	case exportWaitTickMsg:
+		cm, cmd := m.chapter.Update(msg)
+		m.chapter = cm.(ChapterListModel)
+		return m, cmd
+
 	case batchExportMsg, cbzExportedMsg:
 		// Export progress belongs to the chapter list even while reading; the
 		// result goes to the screen the user is looking at.

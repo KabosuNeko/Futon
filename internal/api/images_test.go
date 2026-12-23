@@ -347,3 +347,29 @@ func TestPageWaitsAsLongAsTheServerAsks(t *testing.T) {
 		t.Errorf("err = %v after %v, want the page after the 1s wait", err, time.Since(start))
 	}
 }
+
+func TestShortRateLimitWaitsAreAnnounced(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if requests++; requests%2 == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Write([]byte(jpegMagic))
+	}))
+	defer srv.Close()
+	var waits []time.Duration
+	ctx := WithRateLimitNotice(context.Background(), func(d time.Duration) { waits = append(waits, d) })
+	if resp, err := httpGet(ctx, http.DefaultClient, srv.URL, "test"); err != nil {
+		t.Fatal(err)
+	} else {
+		resp.Body.Close()
+	}
+	if _, err := DownloadPage(ctx, nil, "c", srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	if len(waits) != 2 || waits[0] != time.Second || waits[1] != time.Second {
+		t.Errorf("announced waits = %v, want one second for the request and for the image", waits)
+	}
+}
