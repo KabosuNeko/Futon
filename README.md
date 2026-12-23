@@ -107,6 +107,16 @@ curl -sSL https://raw.githubusercontent.com/KabosuNeko/Futon/main/install.sh | b
 
 Linux và macOS, amd64 và arm64. Sau đó gõ `futon`.
 
+**Arch Linux**, từ AUR:
+
+```bash
+yay -S futon-bin
+```
+
+**CachyOS** (CPU x86-64-v3) có thể cài `futon-git` bằng pacman từ [repo kabosu](https://github.com/KabosuNeko/my-arch-repo#dùng-repo).
+
+Cài bằng gói thì cập nhật bằng `yay -Syu` hoặc `pacman -Syu`, không dùng `futon update`.
+
 > [!TIP]
 > Cập nhật bằng `futon update`, hoặc `/update` trong app để kiểm tra bản mới.
 
