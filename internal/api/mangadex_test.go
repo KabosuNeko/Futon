@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -261,5 +262,43 @@ func TestMangaDexSearchKeepsPagesWhenTimeRunsOut(t *testing.T) {
 	})
 	if got, err := NewMangaDexProvider().Search(ctx, "the"); err != nil || len(got) != 100 {
 		t.Errorf("results = %d, %v; want the first page kept", len(got), err)
+	}
+}
+
+func TestMangaDexKeepsChaptersThatRestartInEachVolume(t *testing.T) {
+	feed := ""
+	newMangaDexTestServer(t, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, feed) })
+	list := func(chapters ...string) string {
+		var data []string
+		for _, c := range chapters {
+			f := strings.Split(c, " ") // id, volume, number
+			data = append(data, fmt.Sprintf(`{"id":%q,"attributes":{"volume":%s,"chapter":%q}}`, f[0], f[1], f[2]))
+		}
+		feed = `{"data":[` + strings.Join(data, ",") + `]}`
+		got, err := NewMangaDexProvider().FetchChapters(context.Background(), "m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range got {
+			out = append(out, c.ID+"|"+c.Volume+"|"+c.Number)
+		}
+		return strings.Join(out, ", ")
+	}
+
+	// The API orders equal numbers at random; b2 is another group's copy of b.
+	got := list(`b "2" 1`, `a "1" 1`, `b2 "2" 1`, `j "10" 1`, `n null 1`, `c "1" 2`, `d "2" 2`, `e null 3`)
+	if want := "a|1|1, c|1|2, b|2|1, d|2|2, e||3, j|10|1, n|none|1"; got != want {
+		t.Errorf("restarting numbers = %q, want %q", got, want)
+	}
+	// New uploads often have no volume yet: they are listed on their own after
+	// the volumes, also when only one volume has had their number so far.
+	got = list(`a "1" 1`, `n null 1`, `b "2" 1`, `n2 null 2`, `c "1" 2`, `d "2" 2`, `n3 null 3`, `e "1" 3`)
+	if want := "a|1|1, c|1|2, e|1|3, b|2|1, d|2|2, n|none|1, n2|none|2, n3|none|3"; got != want {
+		t.Errorf("uploads without a volume = %q, want %q", got, want)
+	}
+	// Copies of one chapter, one of them without a volume, stay merged.
+	if got := list(`a null 1`, `a2 "1" 1`, `b "1" 2`, `b2 "1" 2`); got != "a||1, b||2" {
+		t.Errorf("one volume = %q, want one entry per number", got)
 	}
 }

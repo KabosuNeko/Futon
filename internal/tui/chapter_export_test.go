@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/KabosuNeko/Futon/internal/models"
+	"github.com/KabosuNeko/Futon/internal/storage"
 )
 
 // pageProvider serves one page per chapter from base; chapter "bad" fails.
@@ -198,5 +199,41 @@ func TestExportAllChaptersSkipsWhatIsAlreadyThere(t *testing.T) {
 	run(a)
 	if both := run(b, a); both.done != 2 || strings.Join(fetched, " ") != "b.jpg a.jpg" {
 		t.Errorf("same names = %+v, fetched %v; want both exported", both, fetched)
+	}
+}
+
+func TestChaptersWithTheSameNumberStayApart(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"))
+	}))
+	defer srv.Close()
+	provider := pageProvider{pagedProvider{name: "P"}, srv.URL}
+	chapters := []models.Chapter{{ID: "a", Number: "1", Volume: "1"}, {ID: "b", Number: "2"}, {ID: "c", Number: "1", Volume: "2"}}
+	export := func() batchExportMsg {
+		msgs := drainBatchExport(t, exportAllChaptersCmd(context.Background(), "m1", provider, "T", chapters))
+		return msgs[len(msgs)-1]
+	}
+
+	first := export()
+	for _, name := range []string{"T_Vol. 1 Ch. 1.cbz", "T_Chap_2.cbz", "T_Vol. 2 Ch. 1.cbz"} {
+		if _, err := os.Stat(filepath.Join(first.destDir, name)); err != nil {
+			t.Errorf("missing %s: %v", name, err)
+		}
+	}
+	if again := export(); again.skipped != 3 {
+		t.Errorf("second export = %+v, want all 3 skipped", again)
+	}
+
+	m := NewChapterListModel("m1", "T", provider)
+	m.loading, m.chapters, m.cursor = false, chapters, 2
+	view := m.View().Content
+	if !strings.Contains(view, "Vol. 1 Ch. 1 - ") || !strings.Contains(view, "Vol. 2 Ch. 1 - ") {
+		t.Errorf("the list does not tell the two chapters apart:\n%s", view)
+	}
+	_, cmd := m.selectCurrentChapter()
+	msg := cmd().(ViewChapterMsg)
+	if got := historyChapterLabel(storage.ReadHistory{ChapterNumber: msg.ChapterNumber}); got != "Vol. 2 Ch. 1" || msg.AllChapterNumbers[0] != "Vol. 1 Ch. 1" {
+		t.Errorf("history label = %q, reader labels = %v", got, msg.AllChapterNumbers)
 	}
 }

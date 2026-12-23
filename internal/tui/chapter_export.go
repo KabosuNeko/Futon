@@ -27,6 +27,9 @@ type exportNoticeMsg string
 // providers omit chapter numbers (titles only); without this every chapter
 // of theirs would export to the same "unknown" file.
 func chapterLabel(ch models.Chapter) string {
+	if ch.Volume != "" {
+		return fmt.Sprintf("Vol. %s Ch. %s", ch.Volume, ch.Number)
+	}
 	if ch.Number != "" {
 		return ch.Number
 	}
