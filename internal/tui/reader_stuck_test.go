@@ -22,6 +22,17 @@ func TestWebtoonScrollUpToFailedPageShowsItsError(t *testing.T) {
 	}
 }
 
+func TestKeysAfterEscDoNothing(t *testing.T) {
+	m, _ := newReadingModel(3).update(key("esc"))
+	// A second esc would clear the screen again, over the chapter list.
+	if _, cmd := m.update(key("esc")); cmd != nil {
+		t.Error("a second esc still ran after the reader was left")
+	}
+	if _, cmd := m.update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}); cmd == nil {
+		t.Error("ctrl+c must quit at any time")
+	}
+}
+
 // TestExportWhilePagesArrive fails under -race when the export shares the page
 // list with Update.
 func TestExportWhilePagesArrive(t *testing.T) {

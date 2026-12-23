@@ -182,8 +182,14 @@ func (m ReaderModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m ReaderModel) update(msg tea.Msg) (ReaderModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.MouseMsg:
+		if m.exited {
+			return m, nil
+		}
 		return m.handleMouseMsg(msg)
 	case tea.KeyMsg:
+		if m.exited && msg.String() != "ctrl+c" {
+			return m, nil
+		}
 		return m.handleKeyMsg(msg)
 	case pagesLoadedMsg:
 		return m.handleChapterImages(msg)
