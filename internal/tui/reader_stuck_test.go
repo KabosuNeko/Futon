@@ -131,3 +131,15 @@ func TestWebtoonPageTurnsKeepTheScaledPage(t *testing.T) {
 		run(cmd)
 	}
 }
+
+func TestSavingNoticeStaysUntilTheResult(t *testing.T) {
+	m := newReadingModel(1)
+	m.provider, m.imageData[0] = urlProvider{}, tinyPNG(t)
+	t.Setenv("HOME", t.TempDir())
+	_, cmd := m.update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	for _, msg := range collectMessages(cmd) {
+		if _, ok := msg.(clearFlashMsg); ok {
+			t.Error("a timer started before the save clears its result early")
+		}
+	}
+}

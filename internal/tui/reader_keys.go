@@ -302,10 +302,7 @@ func (m ReaderModel) handleKeyMsg(msg tea.KeyMsg) (ReaderModel, tea.Cmd) {
 	case "ctrl+d":
 		if m.step == stepRead && m.validCurrentImage() {
 			m.flashMsg = "Đang lưu ảnh..."
-			return m, tea.Batch(
-				saveImageCmd(m.provider, m.chapterID, m.imageData[m.currentIdx], m.mangaTitle, m.chapterNumber, m.currentIdx),
-				clearFlashAfter(2*time.Second),
-			)
+			return m, saveImageCmd(m.provider, m.chapterID, m.imageData[m.currentIdx], m.mangaTitle, m.chapterNumber, m.currentIdx)
 		}
 		return m, nil
 
