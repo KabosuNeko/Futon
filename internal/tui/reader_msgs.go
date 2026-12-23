@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"image"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/export"
@@ -149,7 +150,7 @@ func (m ReaderModel) handleImageSaved(msg imageSavedMsg) (ReaderModel, tea.Cmd) 
 	} else {
 		m.flashMsg = fmt.Sprintf("Đã lưu ảnh: %s", export.ShortPath(msg.path))
 	}
-	return m, nil
+	return m, clearFlashAfter(3 * time.Second)
 }
 
 func (m ReaderModel) handleWindowSize(msg tea.WindowSizeMsg) (ReaderModel, tea.Cmd) {

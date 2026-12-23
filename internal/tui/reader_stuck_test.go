@@ -33,6 +33,15 @@ func TestKeysAfterEscDoNothing(t *testing.T) {
 	}
 }
 
+func TestSavedImageNoticeIsCleared(t *testing.T) {
+	// The timer started by ctrl+d may end before a slow original is saved.
+	for _, msg := range []imageSavedMsg{{path: "/x.jpg"}, {err: errors.New("disk full")}} {
+		if m, cmd := newReadingModel(1).update(msg); m.flashMsg == "" || cmd == nil {
+			t.Errorf("%+v: flash %q stays on screen", msg, m.flashMsg)
+		}
+	}
+}
+
 // TestExportWhilePagesArrive fails under -race when the export shares the page
 // list with Update.
 func TestExportWhilePagesArrive(t *testing.T) {
