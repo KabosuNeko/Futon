@@ -11,8 +11,11 @@ import (
 )
 
 // versLE reports a <= b for dot-separated versions; a part that is not a
-// number counts as 0.
+// number counts as 0. The suffix of git describe ("1.4.1-3-gabc1234") is left
+// out.
 func versLE(a, b string) bool {
+	a, _, _ = strings.Cut(a, "-")
+	b, _, _ = strings.Cut(b, "-")
 	ap := strings.Split(a, ".")
 	bp := strings.Split(b, ".")
 	for i := 0; i < len(ap) || i < len(bp); i++ {
