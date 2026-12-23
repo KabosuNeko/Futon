@@ -49,6 +49,7 @@ func (m ReaderModel) goToPage(idx int) (ReaderModel, tea.Cmd) {
 	m.step = stepRead
 	m.currentIdx = idx
 	m.scrollRow = 0
+	m.window = windowFrame{} // it may show this page further down
 	m, cmds := m.loadCurrentPage()
 	return m, tea.Batch(append(cmds, m.saveHistoryCmd(idx), m.maybePreloadNext())...)
 }

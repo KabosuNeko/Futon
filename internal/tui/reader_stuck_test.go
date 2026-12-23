@@ -143,3 +143,16 @@ func TestSavingNoticeStaysUntilTheResult(t *testing.T) {
 		}
 	}
 }
+
+func TestWebtoonPageTurnBackShowsTheTop(t *testing.T) {
+	m := webtoonModel()
+	for i := range m.imageData {
+		m.setCached(i, imgrender.RenderedImage{EscapeSequence: "TOP", WidthPx: 1, HeightPx: 1})
+	}
+	m.scrollRow = 50
+	m.window = windowFrame{idx: 0, chapterID: m.chapterID, scroll: 50, img: imgrender.RenderedImage{EscapeSequence: "MIDDLE"}, ok: true}
+	m = press(m, "right", "left")
+	if img, ok := m.currentFrame(); !ok || m.scrollRow != 0 || img.EscapeSequence != "TOP" {
+		t.Errorf("row %d shows %q, want the top of the page", m.scrollRow, img.EscapeSequence)
+	}
+}
