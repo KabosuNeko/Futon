@@ -18,7 +18,8 @@ const preloadTriggerOffset = 3
 func (m ReaderModel) loadCurrentPage() (ReaderModel, []tea.Cmd) {
 	if _, ok := m.getCached(m.currentIdx); ok {
 		m.isLoading = false
-		return m, nil
+		cmd := m.continueLoading()
+		return m, []tea.Cmd{cmd}
 	}
 	if _, failed := m.failed[m.currentIdx]; failed {
 		m.isLoading = false // show the page error instead of waiting
@@ -48,6 +49,7 @@ func (m ReaderModel) goToPage(idx int) (ReaderModel, tea.Cmd) {
 	m.step = stepRead
 	m.currentIdx = idx
 	m.scrollRow = 0
+	m.window = windowFrame{} // it may show this page further down
 	m, cmds := m.loadCurrentPage()
 	return m, tea.Batch(append(cmds, m.saveHistoryCmd(idx), m.maybePreloadNext())...)
 }
@@ -284,7 +286,7 @@ func (m ReaderModel) handleKeyMsg(msg tea.KeyMsg) (ReaderModel, tea.Cmd) {
 	case "ctrl+e":
 		if m.step == stepRead && m.total > 0 {
 			m.flashMsg = fmt.Sprintf("Đang xuất CBZ %s...", export.ChapterTitle(m.chapterNumber))
-			return m, exportReaderCBZCmd(m.provider, m.chapterID, m.mangaTitle, m.chapterNumber, m.imageData, m.urls)
+			return m, exportReaderCBZCmd(m.provider, m.chapterID, m.mangaTitle, m.chapterNumber, slices.Clone(m.imageData), m.urls)
 		}
 		return m, nil
 
@@ -301,10 +303,7 @@ func (m ReaderModel) handleKeyMsg(msg tea.KeyMsg) (ReaderModel, tea.Cmd) {
 	case "ctrl+d":
 		if m.step == stepRead && m.validCurrentImage() {
 			m.flashMsg = "Đang lưu ảnh..."
-			return m, tea.Batch(
-				saveImageCmd(m.provider, m.chapterID, m.imageData[m.currentIdx], m.mangaTitle, m.chapterNumber, m.currentIdx),
-				clearFlashAfter(2*time.Second),
-			)
+			return m, saveImageCmd(m.provider, m.chapterID, m.imageData[m.currentIdx], m.mangaTitle, m.chapterNumber, m.currentIdx)
 		}
 		return m, nil
 

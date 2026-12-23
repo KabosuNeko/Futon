@@ -1,8 +1,10 @@
 package api
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -115,5 +117,24 @@ func TestLongRateLimitIsReported(t *testing.T) {
 	_, err := httpGet(context.Background(), http.DefaultClient, srv.URL, "test")
 	if err == nil || !strings.Contains(err.Error(), "45s") || time.Since(start) > 2*time.Second {
 		t.Errorf("err = %v after %v, want the wait reported at once", err, time.Since(start))
+	}
+}
+
+func TestHugeResponseIsAnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// A few KB on the wire can unpack to gigabytes.
+		w.Header().Set("Content-Encoding", "gzip")
+		zw := gzip.NewWriter(w)
+		zw.Write(make([]byte, maxResponseBytes+1))
+		zw.Close()
+	}))
+	defer srv.Close()
+	resp, err := httpGet(context.Background(), srv.Client(), srv.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if n, err := io.Copy(io.Discard, resp.Body); err == nil {
+		t.Errorf("read %d bytes without an error", n)
 	}
 }

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -39,8 +40,28 @@ type (
 )
 
 // imageClient bounds image downloads; a stalled CDN must not hang a reader
-// page or an export.
-var imageClient = &http.Client{Timeout: 15 * time.Second}
+// page or an export. The limit is long because originals of a few MB arrive
+// slowly, four at a time; imageStallTimeout ends dead connections sooner.
+var imageClient = &http.Client{Timeout: 2 * time.Minute}
+
+// imageStallTimeout is how long an image download may go without data.
+var imageStallTimeout = 15 * time.Second
+
+var errImageStalled = errors.New("máy chủ ảnh ngừng phản hồi")
+
+// stallReader restarts timer whenever data arrives.
+type stallReader struct {
+	r     io.Reader
+	timer *time.Timer
+}
+
+func (s stallReader) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	if n > 0 {
+		s.timer.Reset(imageStallTimeout)
+	}
+	return n, err
+}
 
 // imageMaxAttempts covers the transient CDN failures (resets, 5xx, 429) that
 // otherwise turn one flaky page into a failed chapter.
@@ -163,6 +184,16 @@ type imageResult struct {
 // fetchImage performs one image request. retry reports whether the failure
 // is transient.
 func fetchImage(ctx context.Context, rawURL, userAgent, referer string) (res imageResult, retry bool, err error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	timer := time.AfterFunc(imageStallTimeout, func() { cancel(errImageStalled) })
+	defer timer.Stop()
+	defer func() {
+		if err != nil && context.Cause(ctx) == errImageStalled {
+			err = errImageStalled
+		}
+	}()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return res, false, err
@@ -184,7 +215,7 @@ func fetchImage(ctx context.Context, rawURL, userAgent, referer string) (res ima
 		return res, transient, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	// One byte past the cap tells an oversized image from one exactly at it.
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxImageBytes+1))
+	data, err := io.ReadAll(io.LimitReader(stallReader{resp.Body, timer}, maxImageBytes+1))
 	res.bytes = len(data)
 	if err != nil {
 		return res, true, err

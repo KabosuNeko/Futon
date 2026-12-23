@@ -71,10 +71,15 @@ func httpDo(ctx context.Context, client *http.Client, build func() (*http.Reques
 			resp.Body.Close()
 			return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 		}
+		resp.Body = http.MaxBytesReader(nil, resp.Body, maxResponseBytes)
 		return resp, nil
 	}
 	return nil, lastErr
 }
+
+// maxResponseBytes caps one page or API reply, unpacked: a small gzip body can
+// grow to gigabytes. Real ones stay under a few MB.
+const maxResponseBytes = 16 << 20
 
 // maxRateLimitWait is the longest a request waits out a 429. Longer waits are
 // reported: the user can do something else meanwhile.
