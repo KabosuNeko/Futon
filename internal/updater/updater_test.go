@@ -182,3 +182,18 @@ func TestInstallScriptFailsOnHTTPError(t *testing.T) {
 		t.Fatal("the HTTP error page was executed as a script")
 	}
 }
+
+func TestVersLEIgnoresTheGitSuffix(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"1.4.1", "1.4.1-3-gabc1234", true}, // built after 1.4.1: nothing newer
+		{"1.4.2", "1.4.1-3-gabc1234", false},
+		{"1.4.1-3-gabc1234", "1.4.0", false},
+	} {
+		if got := versLE(c.a, c.b); got != c.want {
+			t.Errorf("versLE(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}

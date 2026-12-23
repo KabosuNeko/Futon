@@ -38,6 +38,9 @@ type BackToChaptersMsg struct{}
 
 type UpdateAvailableMsg struct {
 	Version string
+	// PackageUpdate updates futon when a package manager installed it; "" when
+	// `futon update` does.
+	PackageUpdate string
 }
 
 // RequestUpdateMsg asks for a manual update check (/update). Installing is
@@ -50,9 +53,10 @@ type RequestUpdateMsg struct{}
 type chaptersReadyMsg struct{}
 
 type UpdateCheckedMsg struct {
-	Available bool
-	Version   string
-	Err       error
+	Available     bool
+	Version       string
+	PackageUpdate string // as in UpdateAvailableMsg
+	Err           error
 }
 
 type appState int
@@ -74,6 +78,7 @@ type AppModel struct {
 	appVersion      string
 	updateAvailable bool
 	updateVersion   string
+	packageUpdate   string // as in UpdateAvailableMsg
 
 	// Last known terminal size, handed to screens created after the resize.
 	width, height int
@@ -184,15 +189,23 @@ func checkForUpdateCmd(currentVersion string) tea.Cmd {
 		if err != nil || !available {
 			return nil
 		}
-		return UpdateAvailableMsg{Version: version}
+		return UpdateAvailableMsg{Version: version, PackageUpdate: updater.PackageUpdateCommand()}
 	}
 }
 
 func checkUpdateForManualCmd(currentVersion string) tea.Cmd {
 	return func() tea.Msg {
 		available, version, err := updater.CheckForUpdate(currentVersion)
-		return UpdateCheckedMsg{Available: available, Version: version, Err: err}
+		return UpdateCheckedMsg{Available: available, Version: version, PackageUpdate: updater.PackageUpdateCommand(), Err: err}
 	}
+}
+
+// updateHint tells how to install a new version.
+func updateHint(packageUpdate string) string {
+	if packageUpdate != "" {
+		return fmt.Sprintf("Dùng trình quản lý gói: `%s`.", packageUpdate)
+	}
+	return "Thoát rồi chạy `futon update` để cài."
 }
 
 func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -316,6 +329,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case UpdateAvailableMsg:
 		m.updateAvailable = true
 		m.updateVersion = msg.Version
+		m.packageUpdate = msg.PackageUpdate
 		return m, nil
 
 	case RequestUpdateMsg:
@@ -323,12 +337,18 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.appVersion == "dev" {
-			return m.showNotice("Bản dev (build từ source): chạy `futon update` để cài bản release mới nhất.")
+			return m, checkUpdateForManualCmd(m.appVersion) // only looks for a package manager
 		}
 		m, cmd := m.showNotice("Đang kiểm tra cập nhật...")
 		return m, tea.Batch(cmd, checkUpdateForManualCmd(m.appVersion))
 
 	case UpdateCheckedMsg:
+		if m.appVersion == "dev" {
+			if msg.PackageUpdate != "" {
+				return m.showNotice("Bản này được cài bằng gói. " + updateHint(msg.PackageUpdate))
+			}
+			return m.showNotice("Bản dev (build từ source): chạy `futon update` để cài bản release mới nhất.")
+		}
 		if msg.Err != nil {
 			return m.showNotice(fmt.Sprintf("Kiểm tra cập nhật lỗi: %v", msg.Err))
 		}
@@ -337,7 +357,8 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.updateAvailable = true
 		m.updateVersion = msg.Version
-		return m.showNotice(fmt.Sprintf("Có bản %s. Thoát rồi chạy `futon update` để cài.", msg.Version))
+		m.packageUpdate = msg.PackageUpdate
+		return m.showNotice(fmt.Sprintf("Có bản %s. %s", msg.Version, updateHint(msg.PackageUpdate)))
 
 	case tea.KeyMsg:
 		switch msg.String() {
@@ -425,7 +446,7 @@ func (m *AppModel) findProvider(name string) (api.MangaProvider, bool) {
 func (m AppModel) View() tea.View {
 	var updateBanner string
 	if m.updateAvailable && m.state == stateSearch {
-		updateBanner = fmt.Sprintf("[!] Đã có bản cập nhật %s. Thoát rồi chạy `futon update` để cài.", m.updateVersion)
+		updateBanner = fmt.Sprintf("[!] Đã có bản cập nhật %s. %s", m.updateVersion, updateHint(m.packageUpdate))
 	}
 
 	view := ""

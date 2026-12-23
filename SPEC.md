@@ -139,7 +139,8 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 - **FR-U2**: If a new version exists → banner `"[!] Đã có bản cập nhật {version}. Thoát rồi chạy \`futon update\` để cài."`.
 - **FR-U3**: Installing happens **only** from the CLI: `futon update` (also `futon --update`, `futon self-update`) runs outside the TUI, prints status and exits. It runs `install.sh` from the **release tag being installed** (`main` for dev builds), downloaded with `curl -f` to a `mktemp` file so an HTTP error aborts instead of running the error page. The binary is installed as `/usr/local/bin/futon`, owned by root with mode 755, so programs running as the user cannot replace it. The TUI never runs the installer: it may prompt for `sudo`, which does not belong inside a full-screen app.
 - **FR-U4**: `/update` in search only checks: outdated → systemMsg "Có bản {version}. Thoát rồi chạy \`futon update\` để cài."; up-to-date → "Đã là bản mới nhất."; failure → the error; dev builds → a hint to run `futon update`.
-- **FR-U5**: Version comparison is semver component-wise (strips the `v` prefix).
+- **FR-U5**: Version comparison is semver component-wise (strips the `v` prefix and the suffix of `git describe`: `1.4.1-3-gabc1234` counts as `1.4.1`).
+- **FR-U6**: When the running binary (symlinks followed) belongs to a pacman, dpkg or rpm package, `futon update` never runs `install.sh`: it names the package manager's command (`pacman -Syu`, `apt upgrade`, `dnf upgrade`) and exits with status 1, for dev and versioned builds alike. The banner, the `/update` result and the dev hint then end with "Dùng trình quản lý gói: \`pacman -Syu\`." instead of `futon update`. The owner is looked up in the background, never while drawing.
 
 ### 4.9 Keybinding summary
 
