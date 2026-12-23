@@ -275,3 +275,32 @@ func TestDownloadChapterPagesRejectsHTML(t *testing.T) {
 		t.Fatalf("err = %v, want it to name page 2/2", err)
 	}
 }
+
+func TestSlowImageIsNotCutOff(t *testing.T) {
+	oldStall, oldDelay := imageStallTimeout, imageRetryDelay
+	imageStallTimeout, imageRetryDelay = 300*time.Millisecond, time.Millisecond
+	defer func() { imageStallTimeout, imageRetryDelay = oldStall, oldDelay }()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(jpegMagic))
+		for range 8 {
+			w.(http.Flusher).Flush()
+			if r.URL.Path == "/stalled" {
+				<-r.Context().Done()
+				return
+			}
+			time.Sleep(60 * time.Millisecond)
+			w.Write([]byte("x"))
+		}
+	}))
+	defer srv.Close()
+
+	// 480ms in all, but never 300ms without data.
+	data, err := DownloadPage(context.Background(), nil, "c", srv.URL+"/slow")
+	if err != nil || string(data) != jpegMagic+"xxxxxxxx" {
+		t.Errorf("slow image = %q, %v", data, err)
+	}
+	if _, err := DownloadPage(context.Background(), nil, "c", srv.URL+"/stalled"); err == nil || strings.Contains(err.Error(), "canceled") {
+		t.Errorf("stalled image: err = %v, want a timeout", err)
+	}
+}
