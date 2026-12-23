@@ -77,6 +77,7 @@ func fetchChaptersCmd(p api.MangaProvider, mangaID string) tea.Cmd {
 		for i := range chapters {
 			chapters[i].Title = api.CleanText(chapters[i].Title)
 			chapters[i].Number = api.CleanText(chapters[i].Number)
+			chapters[i].Volume = api.CleanText(chapters[i].Volume)
 		}
 		return chaptersLoadedMsg{MangaID: mangaID, Chapters: chapters, Err: err}
 	}

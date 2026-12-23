@@ -101,6 +101,9 @@ func (m ChapterListModel) buildContent() (string, int) {
 			if ch.Number != "" {
 				label = fmt.Sprintf("Ch. %s - %s", ch.Number, title)
 			}
+			if ch.Volume != "" {
+				label = fmt.Sprintf("%s - %s", chapterLabel(ch), title)
+			}
 			isRead := i < readBefore || hasHistory && slices.Contains(history.ReadChapters, ch.ID)
 			if isRead {
 				label = "✓ " + label // the mark, not only the color, says it was read

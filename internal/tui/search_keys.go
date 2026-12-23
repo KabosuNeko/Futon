@@ -310,6 +310,9 @@ func (m SearchModel) moveSelection(delta int) (SearchModel, tea.Cmd) {
 		return m, nil
 	}
 	if !m.moveCursor(delta) {
+		if delta > 0 {
+			return m, m.maybeLoadMore() // the next page may have failed to load
+		}
 		return m, nil
 	}
 	return m, tea.Batch(m.updateFocusedCover(), m.maybeLoadMore())

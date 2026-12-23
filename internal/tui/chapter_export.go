@@ -2,7 +2,9 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +29,9 @@ type exportNoticeMsg string
 // providers omit chapter numbers (titles only); without this every chapter
 // of theirs would export to the same "unknown" file.
 func chapterLabel(ch models.Chapter) string {
+	if ch.Volume != "" {
+		return fmt.Sprintf("Vol. %s Ch. %s", ch.Volume, ch.Number)
+	}
 	if ch.Number != "" {
 		return ch.Number
 	}
@@ -50,6 +55,30 @@ func exportChapterCBZ(ctx context.Context, provider api.MangaProvider, chapterID
 	return export.ExportImagesToCBZ(mangaTitle, label, images, destDir)
 }
 
+const (
+	// exportRateLimitRetries is how often ctrl+a waits out a rate limit for
+	// one chapter.
+	exportRateLimitRetries = 3
+	// maxExportRateLimitWait is the longest such wait. MangaDex counts page
+	// lists per minute.
+	maxExportRateLimitWait = 2 * time.Minute
+)
+
+// exportChapterPatiently is exportChapterCBZ for ctrl+a, whose many requests
+// can hit the source's rate limit: it waits as long as the server asks.
+func exportChapterPatiently(ctx context.Context, provider api.MangaProvider, chapterID, mangaTitle, label, destDir string) error {
+	for retry := 0; ; retry++ {
+		_, err := exportChapterCBZ(ctx, provider, chapterID, mangaTitle, label, destDir)
+		var limited *api.RateLimitError
+		if !errors.As(err, &limited) || retry == exportRateLimitRetries || limited.Wait > maxExportRateLimitWait {
+			return err
+		}
+		if err := api.WaitRateLimit(ctx, limited.Wait); err != nil {
+			return err
+		}
+	}
+}
+
 func exportChapterCmd(provider api.MangaProvider, chapterID, mangaTitle, chapterNumber string) tea.Cmd {
 	return func() tea.Msg {
 		path, err := exportChapterCBZ(context.Background(), provider, chapterID, mangaTitle, chapterNumber, "")
@@ -69,8 +98,13 @@ type batchExportMsg struct {
 	err      error
 	canceled bool
 	final    bool
-	next     tea.Cmd
+	// limitedUntil is set while the source's rate limit holds the export up.
+	limitedUntil time.Time
+	next         tea.Cmd
 }
+
+// exportWaitTickMsg updates the countdown of the wait that ends at that time.
+type exportWaitTickMsg time.Time
 
 // exportAllChaptersCmd exports every chapter into ~/Downloads/Futon/{Title}/,
 // streaming one batchExportMsg per chapter. Chapters exported before are
@@ -92,6 +126,15 @@ func exportAllChaptersCmd(ctx context.Context, mangaID string, provider api.Mang
 		go func() {
 			defer close(updates)
 			progress := batchExportMsg{mangaID: mangaID, total: len(chapters), destDir: mangaDir}
+			// Only called while a chapter downloads, when progress stays as it is.
+			waitCtx := api.WithRateLimitNotice(ctx, func(wait time.Duration) {
+				limited := progress
+				limited.limitedUntil = time.Now().Add(wait)
+				select {
+				case updates <- limited:
+				default: // nobody reads them: the export must not block on a notice
+				}
+			})
 			// Chapters with the same file name (oneshots without number or title,
 			// "1/2" and "1-2") would otherwise overwrite each other. macOS file
 			// names ignore case.
@@ -118,7 +161,7 @@ func exportAllChaptersCmd(ctx context.Context, mangaID string, provider api.Mang
 						continue
 					}
 				}
-				_, err := exportChapterCBZ(ctx, provider, ch.ID, mangaTitle, label, mangaDir)
+				err := exportChapterPatiently(waitCtx, provider, ch.ID, mangaTitle, label, mangaDir)
 				if ctx.Err() != nil {
 					break
 				}
@@ -150,13 +193,32 @@ func waitBatchExport(updates <-chan batchExportMsg) tea.Cmd {
 	}
 }
 
+// showExportStatus shows the progress of the export, or how long the source's
+// rate limit still holds it up.
+func (m ChapterListModel) showExportStatus() (ChapterListModel, tea.Cmd) {
+	left := time.Until(m.limitedUntil)
+	if left <= 0 {
+		m.flashMsg = fmt.Sprintf("Đang xuất %s chapters ra CBZ... [esc] Hủy", m.exportCount)
+		return m, nil
+	}
+	seconds := int(math.Ceil(left.Seconds()))
+	m.flashMsg = fmt.Sprintf("%s giới hạn tốc độ, thử lại sau %d giây (%s)... [esc] Hủy", m.provider.Name(), seconds, m.exportCount)
+	until := m.limitedUntil
+	return m, tea.Tick(min(left, time.Second), func(time.Time) tea.Msg { return exportWaitTickMsg(until) })
+}
+
 func (m ChapterListModel) handleBatchExport(msg batchExportMsg) (tea.Model, tea.Cmd) {
 	if msg.mangaID != m.mangaID {
 		return m, msg.next // an export of a manga no longer shown; let it drain
 	}
 	if !msg.final {
-		m.flashMsg = fmt.Sprintf("Đang xuất %d/%d chapters ra CBZ... [esc] Hủy", msg.done+msg.skipped+len(msg.failed), msg.total)
-		return m, msg.next
+		m.exportCount = fmt.Sprintf("%d/%d", msg.done+msg.skipped+len(msg.failed), msg.total)
+		if !msg.limitedUntil.IsZero() && !msg.limitedUntil.After(m.limitedUntil) {
+			return m, msg.next // pages load side by side: the longest wait counts
+		}
+		m.limitedUntil = msg.limitedUntil
+		m, tick := m.showExportStatus()
+		return m, tea.Batch(msg.next, tick)
 	}
 
 	m.cancelExport = nil

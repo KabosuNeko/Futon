@@ -2,10 +2,12 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -232,8 +234,7 @@ func (m *MangaDexProvider) Filter(ctx context.Context, opts FilterOptions) ([]mo
 
 func (m *MangaDexProvider) FetchChapters(ctx context.Context, mangaID string) ([]models.Chapter, error) {
 	const limit = 500
-	var all []models.Chapter
-	seen := make(map[string]bool)
+	var all []mangadexChapter
 	offset := 0
 	lang := m.Lang()
 
@@ -253,15 +254,7 @@ func (m *MangaDexProvider) FetchChapters(ctx context.Context, mangaID string) ([
 			if data.Attributes.ExternalURL != "" {
 				continue
 			}
-			// Several scanlation groups often upload the same chapter; keep
-			// the first so the list has one entry per chapter number.
-			if n := data.Attributes.Chapter; n != "" {
-				if seen[n] {
-					continue
-				}
-				seen[n] = true
-			}
-			all = append(all, data.toChapter())
+			all = append(all, data)
 		}
 
 		if len(result.Data) < limit {
@@ -273,7 +266,64 @@ func (m *MangaDexProvider) FetchChapters(ctx context.Context, mangaID string) ([
 		}
 	}
 
-	return all, nil
+	return listChapters(all), nil
+}
+
+// listChapters keeps the first upload of each chapter: several scanlation
+// groups often translate the same one. In some titles the numbers restart in
+// each volume; there a number in another volume is another chapter, and the
+// list goes volume by volume. MangaDex's chapterNumbersResetOnNewVolume is
+// false for those titles too, so only the volumes tell.
+func listChapters(feed []mangadexChapter) []models.Chapter {
+	volumes := make(map[string][]string) // by chapter number
+	named := make(map[string]string)     // a known volume, by chapter number
+	restarts := false
+	for _, data := range feed {
+		n, v := data.Attributes.Chapter, data.Attributes.Volume
+		if n == "" || slices.Contains(volumes[n], v) {
+			continue
+		}
+		volumes[n] = append(volumes[n], v)
+		if v == "" {
+			continue
+		}
+		restarts = restarts || named[n] != "" && named[n] != v
+		named[n] = v
+	}
+
+	type placed struct {
+		models.Chapter
+		volume float64
+	}
+	var all []placed
+	seen := make(map[[2]string]bool)
+	for _, data := range feed {
+		ch := data.toChapter()
+		if ch.Number != "" {
+			if restarts && len(volumes[ch.Number]) > 1 {
+				ch.Volume = cmp.Or(data.Attributes.Volume, "none")
+			}
+			key := [2]string{ch.Number, ch.Volume}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+		}
+		// The newest chapters often have no volume yet: they go last.
+		at, err := strconv.ParseFloat(data.Attributes.Volume, 64)
+		if err != nil {
+			at = math.Inf(1)
+		}
+		all = append(all, placed{ch, at})
+	}
+	if restarts {
+		slices.SortStableFunc(all, func(a, b placed) int { return cmp.Compare(a.volume, b.volume) })
+	}
+	chapters := make([]models.Chapter, len(all))
+	for i, c := range all {
+		chapters[i] = c.Chapter
+	}
+	return chapters
 }
 
 func (m *MangaDexProvider) lookupCover(ctx context.Context, mangaID string) (string, error) {
@@ -460,6 +510,7 @@ type mangadexChapter struct {
 
 type mangadexChapterAttributes struct {
 	Chapter     string `json:"chapter"`
+	Volume      string `json:"volume"`
 	Title       string `json:"title"`
 	ExternalURL string `json:"externalUrl"`
 }
