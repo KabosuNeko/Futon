@@ -33,7 +33,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 
 ### 4.1 Search
 
-- **FR-S1**: Typing ≥ 3 characters on the search screen triggers a search after a **300ms debounce**; fewer than 3 characters does not trigger a search.
+- **FR-S1**: Typing at least 3 bytes (UTF-8, surrounding spaces not counted) on the search screen triggers a search after a **300ms debounce**; shorter input does not. That is 3 plain Latin letters, fewer with Vietnamese marks ("đà"; 2-3 bytes each), or a single Chinese, Japanese or Korean character, so short titles in those scripts are found while typing.
 - **FR-S2**: Search runs **concurrently across all enabled providers** (1 goroutine per provider); each source's results stream back as soon as it finishes, and a final snapshot marks completion. Starting a new search/feed/filter request **cancels** the in-flight one (its HTTP requests and retries stop).
 - **FR-S3**: Each source's results carry a `Provider` and the title is rewritten to `"Title (sourcename)"` (lowercase source name).
 - **FR-S4**: If one provider fails, results from the other providers are still returned (partial success); errors are joined into a single message with `"; "` and a per-provider warning line shows which sources failed while still displaying successful results.
