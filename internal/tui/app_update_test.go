@@ -1,6 +1,10 @@
 package tui
 
 import (
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -128,5 +132,59 @@ func TestCoverURLReachesFavoritesAndHistory(t *testing.T) {
 	updated, _ = app.Update(ViewChapterMsg{MangaID: "m", MangaTitle: "T", ChapterID: "c1", AllChapterIDs: []string{"c1"}})
 	if got := updated.(AppModel).reader.coverURL; got != "https://x/c.jpg" {
 		t.Errorf("reader cover = %q; history would save no cover", got)
+	}
+}
+
+func TestUpdateHintsOfAPackagedCopy(t *testing.T) {
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	if err := os.WriteFile(filepath.Join(bin, "pacman"), []byte("#!/bin/sh\necho x >> \""+log+"\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	old := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = old })
+	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"tag_name":"v9.9.9"}`)), Request: r}, nil
+	})
+	check := func(where, text string) {
+		t.Helper()
+		if !strings.Contains(text, "pacman -Syu") || strings.Contains(text, "futon update") {
+			t.Errorf("%s = %q, want the package manager and not futon update", where, text)
+		}
+	}
+
+	m := NewAppModel("dev")
+	updated, cmd := m.Update(RequestUpdateMsg{})
+	if cmd != nil {
+		updated, _ = updated.Update(cmd())
+	}
+	check("dev notice", updated.(AppModel).search.systemMsg)
+
+	updated, _ = NewAppModel("1.0.0").Update(checkUpdateForManualCmd("1.0.0")())
+	check("/update notice", updated.(AppModel).search.systemMsg)
+
+	updated, _ = NewAppModel("1.0.0").Update(checkForUpdateCmd("1.0.0")())
+	asked, _ := os.ReadFile(log)
+	for range 3 {
+		view := updated.View().Content
+		check("banner", view[strings.LastIndex(view, "\n")+1:])
+	}
+	if again, _ := os.ReadFile(log); len(again) != len(asked) {
+		t.Error("drawing the screen asks pacman again")
+	}
+}
+
+func TestUpdateHintsOfAnOwnBuild(t *testing.T) {
+	t.Setenv("PATH", t.TempDir()) // no package manager
+	m := NewAppModel("dev")
+	updated, cmd := m.Update(RequestUpdateMsg{})
+	if cmd != nil {
+		if msg := cmd(); msg != nil {
+			updated, _ = updated.Update(msg)
+		}
+	}
+	if got := updated.(AppModel).search.systemMsg; got != "Bản dev (build từ source): chạy `futon update` để cài bản release mới nhất." {
+		t.Errorf("notice = %q", got)
 	}
 }

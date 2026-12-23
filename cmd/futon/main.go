@@ -68,6 +68,10 @@ func main() {
 }
 
 func runUpdateCLI(currentVersion string) {
+	if update := updater.PackageUpdateCommand(); update != "" {
+		fmt.Fprintf(os.Stderr, "This futon was installed as a package. Update it with your package manager, e.g. `%s`.\n", update)
+		os.Exit(1)
+	}
 	ref := ""
 	if currentVersion == "dev" {
 		fmt.Println("Dev build: installing latest release...")

@@ -1,10 +1,13 @@
 package updater
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -64,6 +67,36 @@ func installScriptURL(ref string) string {
 // from ("" for main). Callers wire stdin/stdout/stderr.
 func InstallScriptCommand(ref string) *exec.Cmd {
 	return exec.Command("bash", "-c", installScript, "futon-install", installScriptURL(ref))
+}
+
+// packageManagers says how each package manager names the owner of a file, by
+// its exit status, and how it updates.
+var packageManagers = []struct{ name, ownerFlag, update string }{
+	{"pacman", "-Qo", "pacman -Syu"},
+	{"dpkg", "-S", "apt upgrade"},
+	{"rpm", "-qf", "dnf upgrade"},
+}
+
+// PackageUpdateCommand returns the command that updates the running futon when
+// a package manager installed it, or "". install.sh would put a second copy in
+// /usr/local/bin, in front of the packaged one. It runs the package manager:
+// do not call it while drawing.
+func PackageUpdateCommand() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, m := range packageManagers {
+		if exec.CommandContext(ctx, m.name, m.ownerFlag, path).Run() == nil {
+			return m.update
+		}
+	}
+	return ""
 }
 
 var apiURL = "https://api.github.com/repos/" + repoOwner + "/" + repoName + "/releases/latest"
