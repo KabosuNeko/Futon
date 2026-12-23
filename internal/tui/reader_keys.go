@@ -284,7 +284,7 @@ func (m ReaderModel) handleKeyMsg(msg tea.KeyMsg) (ReaderModel, tea.Cmd) {
 	case "ctrl+e":
 		if m.step == stepRead && m.total > 0 {
 			m.flashMsg = fmt.Sprintf("Đang xuất CBZ %s...", export.ChapterTitle(m.chapterNumber))
-			return m, exportReaderCBZCmd(m.provider, m.chapterID, m.mangaTitle, m.chapterNumber, m.imageData, m.urls)
+			return m, exportReaderCBZCmd(m.provider, m.chapterID, m.mangaTitle, m.chapterNumber, slices.Clone(m.imageData), m.urls)
 		}
 		return m, nil
 

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestWebtoonScrollUpToFailedPageShowsItsError(t *testing.T) {
@@ -17,5 +19,21 @@ func TestWebtoonScrollUpToFailedPageShowsItsError(t *testing.T) {
 	}
 	if m = press(m, "right"); m.currentIdx != 1 {
 		t.Error("the reader is stuck on the failed page")
+	}
+}
+
+// TestExportWhilePagesArrive fails under -race when the export shares the page
+// list with Update.
+func TestExportWhilePagesArrive(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	m := newReadingModel(1)
+	m.provider = urlProvider{}
+	m.imageData[0] = tinyPNG(t)
+	m, cmd := m.update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
+	done := make(chan tea.Msg)
+	go func() { done <- cmd() }()
+	m.update(downloadProgressMsg{index: 0, chapterID: "c1", data: tinyPNG(t)})
+	if msg := (<-done).(cbzExportedMsg); msg.err != nil {
+		t.Fatal(msg.err)
 	}
 }
