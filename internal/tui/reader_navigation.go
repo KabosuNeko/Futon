@@ -66,7 +66,11 @@ const preloadPageLimit = 3
 
 func (m ReaderModel) nextRenderIndex() int {
 	start := m.currentIdx + 1
-	end := m.currentIdx + preloadPageLimit + 1
+	limit := preloadPageLimit
+	if m.fitWidth {
+		limit = 1 // only the next page keeps its scaled copy, needed to scroll
+	}
+	end := m.currentIdx + limit + 1
 	if end > m.total {
 		end = m.total
 	}

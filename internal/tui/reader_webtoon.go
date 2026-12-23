@@ -109,6 +109,7 @@ func (m ReaderModel) handleWindowRendered(msg renderDoneMsg) (ReaderModel, tea.C
 	}
 	page := &scaledPage{idx: msg.index, chapterID: msg.chapterID, img: msg.scaled, rows: msg.totalRows}
 	if msg.index == m.currentIdx+1 {
+		m.scaled = m.scaledFor(m.currentIdx) // it may still be in nextScaled
 		m.nextScaled = page
 	}
 	if msg.index == m.currentIdx {

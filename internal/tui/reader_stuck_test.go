@@ -105,3 +105,29 @@ func TestPageAheadIsRenderedOnce(t *testing.T) {
 		t.Errorf("page that cannot be decoded rendered again: %v", again)
 	}
 }
+
+func TestWebtoonPageTurnsKeepTheScaledPage(t *testing.T) {
+	m := newReadingModel(8)
+	m.fitWidth, m.provider = true, urlProvider{}
+	for i := range m.imageData {
+		m.imageData[i] = tinyPNG(t)
+	}
+	// run delivers every render, and those they lead to.
+	run := func(cmd tea.Cmd) {
+		for queue := collectMessages(cmd); len(queue) > 0; queue = queue[1:] {
+			if r, ok := queue[0].(renderDoneMsg); ok {
+				m, cmd = m.update(r)
+				queue = append(queue, collectMessages(cmd)...)
+			}
+		}
+	}
+	run(m.startReading())
+	for page := range 5 {
+		if m.currentIdx != page || m.scaledFor(page) == nil {
+			t.Fatalf("page index %d (want %d) has to be decoded again to scroll", m.currentIdx, page)
+		}
+		var cmd tea.Cmd
+		m, cmd = m.goToPage(page + 1)
+		run(cmd)
+	}
+}
