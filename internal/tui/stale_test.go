@@ -80,3 +80,22 @@ func TestFeedResultsLeaveFavoritesTabAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestLatePageDoesNotStopAChapterChange(t *testing.T) {
+	m := newReadingModel(2)
+	m.imageData[0] = []byte{1}
+	m = press(m, "j")
+	m, _ = m.update(downloadProgressMsg{index: 1, chapterID: "c1", data: []byte{1}})
+	if m.step != stepLoadingNext {
+		t.Errorf("step = %v, want the next chapter still opening", m.step)
+	}
+}
+
+func TestLatePageListErrorKeepsTheOpenPages(t *testing.T) {
+	// The chapter was opened, left and opened again.
+	m := newReadingModel(2)
+	m, _ = m.update(pagesLoadedMsg{ChapterID: "c1", Err: errors.New("canceled")})
+	if m.step != stepRead || m.total != 2 {
+		t.Errorf("step = %v with %d pages, want the open page kept", m.step, m.total)
+	}
+}
