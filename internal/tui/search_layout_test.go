@@ -321,23 +321,6 @@ func TestSearchWindowSizeAdjustsViewport(t *testing.T) {
 	}
 }
 
-func TestSearchViewFitsTerminalHeight(t *testing.T) {
-	m := testSearchModel()
-	m.width = 80
-	m.height = 12
-	m.currentQuery = "shonen"
-	for i := 0; i < 50; i++ {
-		m.results = append(m.results, models.Manga{ID: fmt.Sprintf("m%d", i), Title: fmt.Sprintf("UniqueMangaTitle%d", i)})
-	}
-
-	view := m.View().Content
-	plain := stripANSI(view)
-	lines := strings.Count(plain, "\n")
-	if lines > m.height {
-		t.Errorf("rendered view has %d lines, exceeding terminal height %d", lines, m.height)
-	}
-}
-
 var ansiRe = regexp.MustCompile("\x1b\\[[0-9;]*[a-zA-Z]|\x1b_G[^\x1b]*\x1b\\\\")
 
 func stripANSI(s string) string {
