@@ -62,3 +62,89 @@ func TestLegacySavedSourcesLongerThanProvidersAreKept(t *testing.T) {
 		t.Errorf("toggles = %v, want MangaDex off as saved", got)
 	}
 }
+
+func TestSourceCommandToggles(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	providers := []api.MangaProvider{api.NewBaoTangTruyenProvider(), api.NewMangaDexProvider()}
+	m := NewSearchModel(providers)
+
+	for i := range m.providers {
+		if !m.providerToggles[i] {
+			t.Fatalf("expected provider %d to be toggled on by default", i)
+		}
+	}
+
+	for _, r := range "/src" {
+		newM, _ := m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		m = newM.(SearchModel)
+	}
+	newM, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = newM.(SearchModel)
+	if m.view != viewSources {
+		t.Fatalf("expected showingSources after /src")
+	}
+
+	newM, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	m = newM.(SearchModel)
+	if m.providerToggles[0] {
+		t.Errorf("expected provider 0 to be toggled off after space")
+	}
+
+	newM, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	m = newM.(SearchModel)
+	if !m.providerToggles[0] {
+		t.Errorf("expected provider 0 to be toggled on after second space")
+	}
+
+	newM, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m = newM.(SearchModel)
+	if m.sourceCursor != 1 {
+		t.Errorf("expected sourceCursor 1, got %d", m.sourceCursor)
+	}
+
+	newM, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	m = newM.(SearchModel)
+	if m.providerToggles[1] {
+		t.Errorf("expected provider 1 to be toggled off")
+	}
+
+	newM, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	m = newM.(SearchModel)
+	if m.view == viewSources {
+		t.Errorf("expected showingSources false after ESC")
+	}
+
+	m.providerToggles = []bool{true, false}
+	m.view = viewFeed
+	active := m.activeProviders()
+	if len(active) != 1 {
+		t.Fatalf("expected 1 active provider, got %d", len(active))
+	}
+	if active[0].Name() != "BaoTangTruyen" {
+		t.Errorf("expected BaoTangTruyen, got %s", active[0].Name())
+	}
+}
+
+func TestInitWithNoEnabledSourceShowsError(t *testing.T) {
+	m := testSearchModel()
+	m.providerToggles = []bool{false, false}
+
+	var init searchInitMsg
+	for _, msg := range collectMessages(m.Init()) {
+		if got, ok := msg.(searchInitMsg); ok {
+			init = got
+		}
+	}
+	if init.err != errNoSource {
+		t.Fatalf("searchInitMsg.err = %v, want errNoSource", init.err)
+	}
+
+	updated, _ := m.Update(init)
+	sm := updated.(SearchModel)
+	if sm.err != errNoSource {
+		t.Errorf("err = %v, want errNoSource", sm.err)
+	}
+	if sm.isSearching {
+		t.Error("no-source init must not show a loading state")
+	}
+}

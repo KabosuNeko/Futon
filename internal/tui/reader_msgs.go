@@ -11,8 +11,8 @@ import (
 )
 
 func (m ReaderModel) handleChapterImages(msg pagesLoadedMsg) (ReaderModel, tea.Cmd) {
-	if msg.ChapterID != m.chapterID {
-		return m, nil // late reply for a chapter that is no longer open
+	if msg.ChapterID != m.chapterID || m.total > 0 {
+		return m, nil // late reply for a chapter that was left, or left and opened again
 	}
 	if msg.Err != nil {
 		m.step = stepError
@@ -28,7 +28,7 @@ func (m ReaderModel) handleChapterImages(msg pagesLoadedMsg) (ReaderModel, tea.C
 
 	// Resolve starting page: -2 = last page, >=0 = specific, default = history bookmark.
 	switch {
-	case m.startPage == -2 && m.total > 0:
+	case m.startPage == -2:
 		m.currentIdx = m.total - 1
 	case m.startPage >= 0 && m.startPage < m.total:
 		m.currentIdx = m.startPage
@@ -62,9 +62,7 @@ func (m ReaderModel) handleDownloadProgress(msg downloadProgressMsg) (ReaderMode
 		m.markFailed(msg.index, msg.err)
 		return m, tea.Batch(m.scheduleDownloads()...)
 	}
-	if msg.data != nil {
-		m.imageData[msg.index] = msg.data
-	}
+	m.imageData[msg.index] = msg.data
 	m.downloaded++
 	delete(m.downloading, msg.index)
 
@@ -76,9 +74,6 @@ func (m ReaderModel) handleDownloadProgress(msg downloadProgressMsg) (ReaderMode
 		return m, cmd
 	}
 	cmds = append(cmds, m.scheduleDownloads()...)
-	if len(cmds) == 0 && m.step != stepRead && m.validCurrentImage() {
-		return m, m.startReading()
-	}
 	return m, tea.Batch(cmds...)
 }
 

@@ -42,11 +42,13 @@ func runResults(t *testing.T, m SearchModel, cmd tea.Cmd) SearchModel {
 	t.Helper()
 	for cmd != nil {
 		var next tea.Cmd
-		for _, msg := range drainBatch(t, cmd) {
+		for _, msg := range collectMessages(cmd) {
 			if res, ok := msg.(resultsMsg); ok {
 				updated, c := m.Update(res)
 				m = updated.(SearchModel)
-				next = c
+				if res.Stream != nil { // after the last one only timers follow
+					next = c
+				}
 			}
 		}
 		cmd = next
@@ -187,5 +189,66 @@ func TestDownOnTheLastRowRetriesAFailedPage(t *testing.T) {
 		if m.loadingMore || m.pendingSeq != before+1 {
 			t.Fatal("the failed page is requested again without a key press")
 		}
+	}
+}
+
+func TestEmptyFeedReloadsAfterFavorite(t *testing.T) {
+	m, _ := sendApp(staleApp(t), ViewMangaMsg{MangaID: "A", ProviderName: "MangaDex"}, chaptersReadyMsg{}, BackToSearchMsg{})
+	if !m.search.isSearching {
+		t.Error("back on an empty feed, nothing is loading")
+	}
+	m, _ = sendApp(staleApp(t))
+	m.search.results = []models.Manga{{ID: "1"}}
+	m, _ = sendApp(m, ViewMangaMsg{MangaID: "A", ProviderName: "MangaDex"}, chaptersReadyMsg{}, BackToSearchMsg{})
+	if m.search.isSearching || len(m.search.results) != 1 {
+		t.Error("a feed with results must stay as it was")
+	}
+}
+
+func TestSearchRequestCmdStampsRequestID(t *testing.T) {
+	cmd := searchRequestCmd(7, func() tea.Msg { return resultsMsg{} })
+	msg, ok := cmd().(resultsMsg)
+	if !ok {
+		t.Fatalf("unexpected message type")
+	}
+	if msg.RequestID != 7 {
+		t.Errorf("RequestID = %d, want 7", msg.RequestID)
+	}
+}
+
+func TestStaleSearchSnapshotIgnored(t *testing.T) {
+	m := testSearchModel()
+	m.currentQuery = "new"
+	m.isSearching = true
+	m.pendingSeq = 2
+	m.results = []models.Manga{{ID: "keep", Title: "Keep"}}
+
+	updated, _ := m.Update(resultsMsg{
+		Manga:     []models.Manga{{ID: "old", Title: "Old"}},
+		RequestID: 1,
+	})
+	sm := updated.(SearchModel)
+	if len(sm.results) != 1 || sm.results[0].ID != "keep" {
+		t.Fatalf("stale snapshot replaced results: %+v", sm.results)
+	}
+	if !sm.isSearching {
+		t.Error("stale final snapshot must not clear isSearching")
+	}
+
+	updated, _ = sm.Update(resultsMsg{RequestID: 1})
+	if !updated.(SearchModel).isSearching {
+		t.Error("stale final snapshot cleared isSearching")
+	}
+
+	updated, _ = sm.Update(resultsMsg{
+		Manga:     []models.Manga{{ID: "new", Title: "New"}},
+		RequestID: 2,
+	})
+	fresh := updated.(SearchModel)
+	if len(fresh.results) != 1 || fresh.results[0].ID != "new" {
+		t.Fatalf("current snapshot not applied: %+v", fresh.results)
+	}
+	if fresh.isSearching {
+		t.Error("current final snapshot must clear isSearching")
 	}
 }

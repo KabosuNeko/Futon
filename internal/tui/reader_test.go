@@ -5,12 +5,12 @@ import (
 	"errors"
 	"image"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/models"
+	"github.com/KabosuNeko/Futon/internal/storage"
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 	"github.com/mattn/go-runewidth"
 )
@@ -367,14 +367,9 @@ func TestReaderFlashStaysOnOneRow(t *testing.T) {
 	if i < 0 {
 		t.Fatal("flash not drawn")
 	}
-	if w := runewidth.StringWidth(ansiStrip(frame[i:])); w > m.width {
+	if w := runewidth.StringWidth(stripANSI(frame[i:])); w > m.width {
 		t.Errorf("flash is %d cells wide on a %d-cell row; it would wrap onto the footer", w, m.width)
 	}
-}
-
-// ansiStrip removes CSI escape sequences.
-func ansiStrip(s string) string {
-	return regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`).ReplaceAllString(s, "")
 }
 
 func TestReaderFooterFitsNarrowTerminal(t *testing.T) {
@@ -609,6 +604,22 @@ func TestReaderPaintsNothingAfterEsc(t *testing.T) {
 		m = updated.(ReaderModel)
 		if raw := collectRawPayloads(cmd); raw != "" {
 			t.Errorf("%T after esc painted %q over the next screen", msg, raw)
+		}
+	}
+}
+
+func TestLeavingBeforePagesLoadKeepsSavedPage(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const mangaID = "early-esc"
+	if err := storage.SaveHistory(mangaID, "T", "", "", "c1", "1", 30); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: 'c', Mod: tea.ModCtrl}} {
+		m := NewReaderModel(mangaID, "T", "c1", "1", []string{"c1"}, 0, -1, nil)
+		_, cmd := m.Update(key)
+		collectMessages(cmd)
+		if h, ok := storage.GetHistory(mangaID, ""); !ok || h.PageIndex != 30 {
+			t.Errorf("%s before the page list loads: history = %+v, want page 30", key, h)
 		}
 	}
 }

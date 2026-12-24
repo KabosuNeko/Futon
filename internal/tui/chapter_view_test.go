@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-
 	"github.com/KabosuNeko/Futon/internal/models"
 	"github.com/KabosuNeko/Futon/internal/storage"
 )
@@ -74,5 +73,13 @@ func TestChaptersBeforeTheLastReadOneAreMarkedRead(t *testing.T) {
 	m.history = nil
 	if strings.Contains(m.View().Content, "✓") {
 		t.Error("without history no chapter is read")
+	}
+}
+
+func TestJumpPrefersTheExactChapterNumber(t *testing.T) {
+	m := NewChapterListModel("A", "T", nil)
+	m.chapters = []models.Chapter{{Title: "Chương 1.5"}, {Title: "Chap 05"}, {Title: "Chương 15"}}
+	if !m.jumpToChapter("5") || m.cursor != 1 {
+		t.Errorf("5 jumped to %q", m.chapters[m.cursor].Title)
 	}
 }

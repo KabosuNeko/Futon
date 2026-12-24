@@ -46,12 +46,12 @@ const clearScreenSeq = "\x1b[H\x1b[2J"
 
 // paintCmd paints frame. A Sixel page that follows another is drawn over it
 // instead of after a screen clear, which terminals without synchronized
-// updates (xterm, Konsole) show as a blink; Sixel images are opaque, and so are the
-// placeholder cells of a Kitty image inside tmux. Before
-// the new page, every cell where the old page shows outside the new one is
-// erased (the new page repaints its part of a shared edge cell). Konsole drops
-// a whole image once a cell of it is erased, so there a page smaller than the
-// one before still blinks once.
+// updates (xterm, Konsole) show as a blink; Sixel images are opaque, and so
+// are the placeholder cells of a Kitty image inside tmux. Before the new page,
+// every cell where the old page shows outside the new one is erased (the new
+// page repaints its part of a shared edge cell). Konsole drops a whole image
+// once a cell of it is erased, so there a page smaller than the one before
+// still blinks once.
 func (m *ReaderModel) paintCmd(frame string) tea.Cmd {
 	var page image.Rectangle // in pixels
 	var cw, ch int
@@ -136,7 +136,9 @@ func (m ReaderModel) frameContent() string {
 			}
 			b.WriteString(m.centerText(fmt.Sprintf("Đang tải trang %d...", m.currentIdx+1)))
 		} else {
-			b.WriteString(m.centeredImage(img))
+			left, top, _, _ := m.imageRect(img)
+			fmt.Fprintf(&b, "\x1b[%d;%dH", top+1, left+1)
+			b.WriteString(img.EscapeSequence) // megabytes: copied only once
 		}
 
 		w, h := m.screenSize()
@@ -208,11 +210,6 @@ func (m ReaderModel) imageRect(img imgrender.RenderedImage) (offsetX, offsetY, c
 	offsetX = max(0, (cols-cellsW)/2)
 	offsetY = max(0, (m.viewRows()-cellsH)/2)
 	return offsetX, offsetY, cellW, cellH
-}
-
-func (m ReaderModel) centeredImage(img imgrender.RenderedImage) string {
-	offsetX, offsetY, _, _ := m.imageRect(img)
-	return fmt.Sprintf("\x1b[%d;%dH", offsetY+1, offsetX+1) + img.EscapeSequence
 }
 
 // footerHint is one reader footer entry; lower prio values are kept longer.

@@ -159,17 +159,14 @@ func (m ChapterListModel) buildContent() (string, int) {
 	return placed, listTop
 }
 
-func (m *ChapterListModel) jumpToChapter(number string) bool {
-	q := strings.TrimSpace(number)
-	if q == "" {
-		return false
-	}
-	lowerQ := strings.ToLower(q)
+// jumpToChapter moves the cursor to the chapter that fits q best; q holds only
+// digits and dots.
+func (m *ChapterListModel) jumpToChapter(q string) bool {
 	for _, match := range []func(models.Chapter) bool{
 		func(ch models.Chapter) bool { return ch.Number == q || export.ChapterNumber(ch.Title) == q },
 		func(ch models.Chapter) bool { return strings.HasPrefix(ch.Number, q) },
 		func(ch models.Chapter) bool { return strings.Contains(ch.Number, q) },
-		func(ch models.Chapter) bool { return strings.Contains(strings.ToLower(ch.Title), lowerQ) },
+		func(ch models.Chapter) bool { return strings.Contains(ch.Title, q) },
 	} {
 		if i := slices.IndexFunc(m.chapters, match); i >= 0 {
 			m.cursor = i

@@ -182,6 +182,12 @@ func (m ReaderModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m ReaderModel) update(msg tea.Msg) (ReaderModel, tea.Cmd) {
+	if m.step == stepLoadingNext {
+		switch msg.(type) {
+		case pagesLoadedMsg, downloadProgressMsg, renderDoneMsg:
+			return m, nil // late reply for the chapter being left
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.MouseMsg:
 		if m.exited {

@@ -190,3 +190,9 @@ func BenchmarkKittyColorPage(b *testing.B) {
 		}
 	}
 }
+
+func TestNoneSaysWhyWithoutDecoding(t *testing.T) {
+	if _, err := RenderInBox(None{"no images"}, []byte("not an image"), 0, 0); err == nil || err.Error() != "no images" {
+		t.Errorf("err = %v, want the reason", err)
+	}
+}

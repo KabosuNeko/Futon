@@ -68,12 +68,11 @@ const (
 )
 
 type AppModel struct {
-	state           appState
-	search          SearchModel
-	chapter         ChapterListModel
-	reader          ReaderModel
-	providers       []api.MangaProvider
-	currentProvider api.MangaProvider
+	state     appState
+	search    SearchModel
+	chapter   ChapterListModel
+	reader    ReaderModel
+	providers []api.MangaProvider
 
 	appVersion      string
 	updateAvailable bool
@@ -118,7 +117,6 @@ func NewAppModel(version string) AppModel {
 		state:            stateSearch,
 		search:           search,
 		providers:        providers,
-		currentProvider:  providers[0],
 		appVersion:       version,
 		readerFitWidth:   ud.ReaderFitWidth,
 		readerHideFooter: ud.ReaderHideFooter,
@@ -245,8 +243,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m, cmd := m.showNotice(fmt.Sprintf("Nguồn %s không còn được hỗ trợ.", msg.ProviderName))
 			return m, tea.Batch(reload, cmd)
 		}
-		m.currentProvider = provider
-		m.chapter = NewChapterListModel(msg.MangaID, msg.Title, m.currentProvider)
+		m.chapter = NewChapterListModel(msg.MangaID, msg.Title, provider)
 		m.chapter.setSize(m.width, m.height)
 		m.chapter.resumeChapterID = msg.ResumeChapterID
 		m.chapter.coverURL = msg.CoverURL
@@ -277,7 +274,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.readerHideFooter = m.reader.hideFooter
 		}
 		m.state = stateReader
-		m.reader = NewReaderModel(msg.MangaID, msg.MangaTitle, msg.ChapterID, msg.ChapterNumber, msg.AllChapterIDs, msg.ChapterIndex, msg.StartPageIndex, m.currentProvider)
+		m.reader = NewReaderModel(msg.MangaID, msg.MangaTitle, msg.ChapterID, msg.ChapterNumber, msg.AllChapterIDs, msg.ChapterIndex, msg.StartPageIndex, m.chapter.provider)
 		m.reader.allChapterNumbers = msg.AllChapterNumbers
 		m.reader.coverURL = m.chapter.coverURL
 		m.reader.renderer = m.search.renderer
@@ -361,14 +358,8 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.showNotice(fmt.Sprintf("Có bản %s. %s", msg.Version, updateHint(msg.PackageUpdate)))
 
 	case tea.KeyMsg:
-		switch msg.String() {
-		case "ctrl+c":
-			// The reader owns its quit path (save + flush history first).
-			if m.state == stateReader {
-				rm, cmd := m.reader.Update(msg)
-				m.reader = rm.(ReaderModel)
-				return m, cmd
-			}
+		// The reader owns its quit path (save + flush history first).
+		if msg.String() == "ctrl+c" && m.state != stateReader {
 			return m, tea.Quit
 		}
 	}

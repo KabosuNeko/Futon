@@ -23,14 +23,6 @@ type tmuxRenderer struct{ id int }
 // other's page; use true color IDs if that is ever reported.
 func newTmuxRenderer() tmuxRenderer { return tmuxRenderer{id: 16 + os.Getpid()%240} }
 
-func (r tmuxRenderer) RenderInBox(imgData []byte, cols, rows int) (RenderedImage, error) {
-	img, err := decodeAndScaleInBox(imgData, cols, rows)
-	if err != nil {
-		return RenderedImage{}, err
-	}
-	return r.RenderImage(img)
-}
-
 func (r tmuxRenderer) RenderImage(img image.Image) (RenderedImage, error) {
 	b64, err := encodeKitty(img)
 	if err != nil {

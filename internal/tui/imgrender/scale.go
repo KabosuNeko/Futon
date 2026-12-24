@@ -115,9 +115,8 @@ func SetCellSize(w, h int) {
 }
 
 // ScaleToWidth decodes imgData and scales it to the terminal width for
-// webtoon reading. It
-// never enlarges past the native width: a 900px strip stays 900px wide on a
-// wide terminal instead of turning blurry and huge.
+// webtoon reading. It never enlarges past the native width: a 900px strip stays
+// 900px wide on a wide terminal instead of turning blurry and huge.
 func ScaleToWidth(imgData []byte) (image.Image, error) {
 	img, err := decode(imgData)
 	if err != nil {

@@ -1,33 +1,12 @@
 package tui
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/storage"
 )
-
-// execCmd simulates the bubbletea runtime: nested commands returned by
-// tea.Sequence/tea.Batch are executed in order so their side effects run.
-func execCmd(cmd tea.Cmd) {
-	if cmd == nil {
-		return
-	}
-	msg := cmd()
-	if msg == nil {
-		return
-	}
-	v := reflect.ValueOf(msg)
-	if v.Kind() == reflect.Slice {
-		for i := 0; i < v.Len(); i++ {
-			if c, ok := v.Index(i).Interface().(tea.Cmd); ok {
-				execCmd(c)
-			}
-		}
-	}
-}
 
 func TestCtrlCInReaderFlushesHistory(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -46,7 +25,7 @@ func TestCtrlCInReaderFlushesHistory(t *testing.T) {
 		t.Fatalf("expected AppModel back, got %T", model)
 	}
 
-	execCmd(cmd)
+	collectMessages(cmd)
 
 	h, ok := storage.GetHistory(mangaID, "")
 	if !ok {
@@ -85,7 +64,7 @@ func TestReaderKeysCtrlCFlushesHistory(t *testing.T) {
 		t.Fatalf("expected ReaderModel back, got %T", model)
 	}
 
-	execCmd(cmd)
+	collectMessages(cmd)
 
 	h, ok := storage.GetHistory(mangaID, "")
 	if !ok {

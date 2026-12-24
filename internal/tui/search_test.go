@@ -291,7 +291,7 @@ func TestStreamedResultsApplyWhileSearching(t *testing.T) {
 	}
 
 	var final resultsMsg
-	for _, sub := range drainBatch(t, next) {
+	for _, sub := range collectMessages(next) {
 		if m, ok := sub.(resultsMsg); ok {
 			final = m
 		}
@@ -308,23 +308,6 @@ func TestStreamedResultsApplyWhileSearching(t *testing.T) {
 	if len(sm2.results) != 1 {
 		t.Errorf("results after final = %d, want 1", len(sm2.results))
 	}
-}
-
-// drainBatch runs nested batch commands and returns every message they emit.
-func drainBatch(t *testing.T, cmd tea.Cmd) []tea.Msg {
-	t.Helper()
-	if cmd == nil {
-		return nil
-	}
-	msg := cmd()
-	if batch, ok := msg.(tea.BatchMsg); ok {
-		var out []tea.Msg
-		for _, c := range batch {
-			out = append(out, drainBatch(t, c)...)
-		}
-		return out
-	}
-	return []tea.Msg{msg}
 }
 
 func TestSourceTogglesMigrateMergedSourcesToTruyenQQ(t *testing.T) {
@@ -495,5 +478,71 @@ func TestLookupOfAnotherEntryKeepsFocusedCoverLoading(t *testing.T) {
 		if d, ok := msg.(coverDebounceMsg); ok && d.mangaID == "b" {
 			t.Error("B's cover fetch was scheduled a second time")
 		}
+	}
+}
+
+func TestEnterAfterEditingQueryDoesNotOpenOldResult(t *testing.T) {
+	m := testSearchModel()
+	m.input.SetValue("naruto")
+	m.listMode, m.currentQuery = resultsSearch, "naruto"
+	m.results = []models.Manga{{ID: "naruto"}}
+	next, _ := m.Update(tea.KeyPressMsg{Text: "x", Code: 'x'})
+	if view := next.View().Content; !strings.Contains(view, "Đang tìm") {
+		t.Error("the screen must say that the new query is being searched")
+	}
+	next, _ = next.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got := next.(SearchModel); got.listMode != resultsSearch || !got.isSearching || got.currentQuery != "narutox" {
+		t.Errorf("enter did not search the new query: %q, searching %v", got.currentQuery, got.isSearching)
+	}
+}
+
+func TestFeedIsNeverLeftBlank(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	press := func(m SearchModel, k tea.KeyPressMsg) SearchModel {
+		next, _ := m.Update(k)
+		return next.(SearchModel)
+	}
+	for _, input := range []string{"a", "/"} {
+		m := testSearchModel()
+		m.input.SetValue(input)
+		if m = press(m, tea.KeyPressMsg{Code: tea.KeyBackspace}); !m.isSearching {
+			t.Errorf("deleting %q left the feed blank", input)
+		}
+	}
+	for _, command := range []string{"/lang en", "/lang", "/update"} {
+		m := testSearchModel()
+		m.input.SetValue(command)
+		if m = press(m, tea.KeyPressMsg{Code: tea.KeyEnter}); !m.isSearching {
+			t.Errorf("%s left the feed blank", command)
+		}
+	}
+	m := testSearchModel()
+	m.results = []models.Manga{{ID: "1"}}
+	if m = press(m, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}); len(m.results) != 1 {
+		t.Error("a space cleared the feed")
+	}
+}
+
+func TestEnterBeforeDebounceSearchesOnce(t *testing.T) {
+	m := testSearchModel()
+	m.input.SetValue("na")
+	next, _ := m.Update(tea.KeyPressMsg{Text: "r", Code: 'r'})
+	next, _ = next.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	next, cmd := next.Update(searchTriggerMsg{query: "nar"})
+	if cmd != nil || !next.(SearchModel).isSearching {
+		t.Error("the debounce restarted the search that enter had started")
+	}
+}
+
+func TestTypingUpdatesInput(t *testing.T) {
+	m := testSearchModel()
+
+	for _, r := range "naruto" {
+		newM, _ := m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		m = newM.(SearchModel)
+	}
+
+	if m.input.Value() != "naruto" {
+		t.Errorf("expected input 'naruto', got %q", m.input.Value())
 	}
 }

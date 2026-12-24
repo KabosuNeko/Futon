@@ -59,7 +59,7 @@ func TestContinueReadingOpensTheNewestManga(t *testing.T) {
 	if !found || err != nil {
 		t.Fatalf("found=%v err=%v", found, err)
 	}
-	if app.state != stateChapters || app.chapter.mangaID != "/new" || app.chapter.resumeChapterID != "n4" || app.currentProvider.Name() != "TruyenQQ" || app.startCmd == nil {
-		t.Errorf("state=%v manga=%q resume=%q source=%s", app.state, app.chapter.mangaID, app.chapter.resumeChapterID, app.currentProvider.Name())
+	if app.state != stateChapters || app.chapter.mangaID != "/new" || app.chapter.resumeChapterID != "n4" || app.chapter.provider.Name() != "TruyenQQ" || app.startCmd == nil {
+		t.Errorf("state=%v manga=%q resume=%q source=%s", app.state, app.chapter.mangaID, app.chapter.resumeChapterID, app.chapter.provider.Name())
 	}
 }

@@ -20,9 +20,6 @@ func (m ReaderModel) validCurrentImage() bool {
 }
 
 func (m *ReaderModel) scheduleDownloads() []tea.Cmd {
-	if m.step == stepError {
-		return nil
-	}
 	var cmds []tea.Cmd
 	for len(m.downloading) < api.MaxConcurrentPageDownloads && m.downloadPos < len(m.downloadOrder) {
 		idx := m.downloadOrder[m.downloadPos]
@@ -90,7 +87,7 @@ func (m *ReaderModel) applyPreloadedChapter(nextID string) {
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.chapterID = nextID
 	m.chapterIndex++
-	if m.chapterIndex >= 0 && m.chapterIndex < len(m.allChapterNumbers) {
+	if m.chapterIndex < len(m.allChapterNumbers) {
 		m.chapterNumber = m.allChapterNumbers[m.chapterIndex]
 	}
 	m.loadPages(m.preloadedURLs)
@@ -98,11 +95,7 @@ func (m *ReaderModel) applyPreloadedChapter(nextID string) {
 	m.downloaded = len(m.preloadedImages)
 	m.downloadPos = m.downloaded
 	m.downloadOrder = m.buildDownloadOrder(0)
-	if m.downloaded > 0 {
-		m.step = stepRead
-	} else {
-		m.step = stepDownload
-	}
+	m.step = stepRead
 	m.clearPreloaded()
 }
 

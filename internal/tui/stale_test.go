@@ -80,3 +80,36 @@ func TestFeedResultsLeaveFavoritesTabAlone(t *testing.T) {
 		}
 	}
 }
+
+// Leaving a chapter cancels its requests, so their replies come at once.
+func TestLateRepliesDoNotStopAChapterChange(t *testing.T) {
+	canceled := errors.New("context canceled")
+	loading, reading := NewReaderModel("m1", "T", "c1", "1", []string{"c1", "c2"}, 0, 0, nil), newReadingModel(2)
+	onlyFirst := newReadingModel(2)
+	onlyFirst.imageData[0] = []byte{1}
+	for name, tc := range map[string]struct {
+		m     ReaderModel
+		reply tea.Msg
+	}{
+		"page list":          {loading, pagesLoadedMsg{ChapterID: "c1", URLs: []string{"u"}}},
+		"page list canceled": {loading, pagesLoadedMsg{ChapterID: "c1", Err: canceled}},
+		"page":               {reading, downloadProgressMsg{index: 0, chapterID: "c1", data: []byte{1}}},
+		"page canceled":      {reading, downloadProgressMsg{index: 0, chapterID: "c1", err: canceled}},
+		"other page":         {onlyFirst, downloadProgressMsg{index: 1, chapterID: "c1", data: []byte{1}}},
+		"failed render":      {onlyFirst, renderDoneMsg{index: 0, chapterID: "c1", err: errors.New("unknown format")}},
+	} {
+		m, _ := press(tc.m, "j").update(tc.reply)
+		if m.step != stepLoadingNext {
+			t.Errorf("%s: step = %v, want the next chapter still opening", name, m.step)
+		}
+	}
+}
+
+func TestLatePageListErrorKeepsTheOpenPages(t *testing.T) {
+	// The chapter was opened, left and opened again.
+	m := newReadingModel(2)
+	m, _ = m.update(pagesLoadedMsg{ChapterID: "c1", Err: errors.New("canceled")})
+	if m.step != stepRead || m.total != 2 {
+		t.Errorf("step = %v with %d pages, want the open page kept", m.step, m.total)
+	}
+}
