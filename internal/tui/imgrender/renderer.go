@@ -19,7 +19,6 @@ type RenderedImage struct {
 }
 
 type Renderer interface {
-	RenderInBox(imgData []byte, cols, rows int) (RenderedImage, error)
 	RenderImage(img image.Image) (RenderedImage, error)
 	// Clear removes the images this renderer put on the terminal, other than
 	// those that go away when their cells are erased.
@@ -30,15 +29,24 @@ type Renderer interface {
 // the user why.
 type None struct{ Reason string }
 
-func (n None) RenderInBox([]byte, int, int) (RenderedImage, error) {
-	return RenderedImage{}, errors.New(n.Reason)
-}
-
 func (n None) RenderImage(image.Image) (RenderedImage, error) {
 	return RenderedImage{}, errors.New(n.Reason)
 }
 
 func (None) Clear() string { return "" }
+
+// RenderInBox decodes imgData and renders it to fit cols x rows cells; 0 means
+// the size of the terminal.
+func RenderInBox(r Renderer, imgData []byte, cols, rows int) (RenderedImage, error) {
+	if _, none := r.(None); none {
+		return r.RenderImage(nil) // fails: do not decode for nothing
+	}
+	img, err := decodeAndScaleInBox(imgData, cols, rows)
+	if err != nil {
+		return RenderedImage{}, err
+	}
+	return r.RenderImage(img)
+}
 
 const (
 	reasonNoProtocol  = "Terminal này không hiện được ảnh (không có Kitty hay Sixel)."

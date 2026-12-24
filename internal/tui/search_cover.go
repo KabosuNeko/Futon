@@ -174,7 +174,7 @@ func fetchAndRenderCoverCmd(provider api.MangaProvider, mangaID, coverURL string
 		if err != nil {
 			return coverRenderedMsg{mangaID: mangaID, coverURL: coverURL, err: err}
 		}
-		rendered, err := box.renderer.RenderInBox(data, box.cols, box.rows)
+		rendered, err := imgrender.RenderInBox(box.renderer, data, box.cols, box.rows)
 		if err != nil {
 			return coverRenderedMsg{mangaID: mangaID, coverURL: coverURL, err: err}
 		}

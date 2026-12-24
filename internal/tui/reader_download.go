@@ -25,7 +25,7 @@ func downloadOne(ctx context.Context, provider api.MangaProvider, chapterID stri
 
 func renderPage(r imgrender.Renderer, imgData []byte, index int, chapterID string, gen, rows int) tea.Cmd {
 	return func() tea.Msg {
-		img, err := r.RenderInBox(imgData, 0, rows)
+		img, err := imgrender.RenderInBox(r, imgData, 0, rows)
 		if err != nil {
 			return renderDoneMsg{index: index, chapterID: chapterID, gen: gen, err: fmt.Errorf("render trang %d: %w", index+1, err)}
 		}

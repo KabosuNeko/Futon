@@ -104,7 +104,7 @@ func (p urlProvider) FetchPages(context.Context, string) ([]string, error)      
 // and that leaving the reader emits the image delete + clear.
 func TestReaderRawFrameOrderingEndToEnd(t *testing.T) {
 	pngData := tinyPNG(t)
-	rendered, err := imgrender.New().RenderInBox(pngData, 0, 0)
+	rendered, err := imgrender.RenderInBox(imgrender.New(), pngData, 0, 0)
 	if err != nil {
 		t.Fatalf("render image: %v", err)
 	}

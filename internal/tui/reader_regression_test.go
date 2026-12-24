@@ -102,8 +102,7 @@ func TestReaderFrameRendersFooterInStepRead(t *testing.T) {
 		t.Fatalf("encode png: %v", err)
 	}
 
-	r := imgrender.New()
-	rendered, err := r.RenderInBox(buf.Bytes(), 0, 0)
+	rendered, err := imgrender.RenderInBox(imgrender.New(), buf.Bytes(), 0, 0)
 	if err != nil {
 		t.Fatalf("render image: %v", err)
 	}

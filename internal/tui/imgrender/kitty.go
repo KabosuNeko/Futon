@@ -24,14 +24,6 @@ const kittyDeleteAll = kittyStart + "a=d,d=A,q=2" + kittyST + kittyStart + "a=d,
 
 func (kittyRenderer) Clear() string { return kittyDeleteAll }
 
-func (r kittyRenderer) RenderInBox(imgData []byte, cols, rows int) (RenderedImage, error) {
-	img, err := decodeAndScaleInBox(imgData, cols, rows)
-	if err != nil {
-		return RenderedImage{}, err
-	}
-	return r.RenderImage(img)
-}
-
 func (r kittyRenderer) RenderImage(img image.Image) (RenderedImage, error) {
 	b64, err := encodeKitty(img)
 	if err != nil {
