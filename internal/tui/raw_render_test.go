@@ -4,12 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/models"
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // collectRawPayloads executes cmd and concatenates every tea.RawMsg payload it
@@ -397,6 +399,34 @@ func TestSearchCoverClearOnHide(t *testing.T) {
 	}
 	if strings.Contains(payload, rendered.EscapeSequence) {
 		t.Errorf("cleared cover must not be redrawn, got %q", payload)
+	}
+}
+
+// The erase before a cover also covers the line that stands in for it.
+func TestSearchCoverPaintKeepsTheStatusLine(t *testing.T) {
+	m, _ := splitSearchModelWithCover()
+	for text, set := range map[string]func(*SearchModel){
+		"Đang tải ảnh bìa": func(m *SearchModel) { m.coverLoading = true },
+		"Chưa tải ảnh bìa": func(*SearchModel) {},
+		"Không có ảnh bìa": func(m *SearchModel) { m.results[0].CoverURL = "" },
+	} {
+		m := m
+		m.results = slices.Clone(m.results)
+		set(&m)
+		row, col := 0, 0
+		for i, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
+			if before, _, ok := strings.Cut(line, text); ok {
+				row, col = i+1, ansi.StringWidth(before[:strings.LastIndex(before, "│")])+3
+			}
+		}
+		if row == 0 {
+			t.Fatalf("%q is not on screen", text)
+		}
+		paint := m.coverSequence(m.coverPaintState())
+		_, after, ok := strings.Cut(paint, fmt.Sprintf("\x1b[%d;%dH", row, col))
+		if !ok || !strings.Contains(ansi.Strip(after), text) {
+			t.Errorf("%q at %d;%d is erased by %q", text, row, col, paint)
+		}
 	}
 }
 
