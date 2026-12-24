@@ -2,12 +2,14 @@ package tui
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/KabosuNeko/Futon/internal/models"
+	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 )
 
 func TestSearchClickAccountsForSystemMessage(t *testing.T) {
@@ -146,4 +148,198 @@ func TestHeaderNoticeDoesNotPushScreenOffOrTriggerTooSmall(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestLongMessagesKeepTheScreen(t *testing.T) {
+	long := "Đã xuất CBZ: ~/Downloads/Futon/" + strings.Repeat("Tên truyện rất dài ", 12) + ".cbz"
+	m := testSearchModel()
+	m.results = []models.Manga{{ID: "1", Title: "Naruto"}}
+	m.flashMsg = long
+	c := NewChapterListModel("A", "Naruto", nil)
+	c.flashMsg = long
+	sys := testSearchModel()
+	sys.results = m.results
+	sys.systemMsg = long
+	for name, view := range map[string]string{
+		"search flash": m.View().Content, "chapter flash": c.View().Content, "system message": sys.View().Content,
+	} {
+		if !strings.Contains(view, "Naruto") {
+			t.Errorf("%s: the message replaced the screen", name)
+		}
+	}
+}
+
+func TestFailedSourcesAreListedInOrder(t *testing.T) {
+	m := testSearchModel()
+	m.results = []models.Manga{{ID: "1"}}
+	m.providerErrors = map[string]string{"TruyenQQ": "x", "MangaDex": "x", "CuuTruyen": "x"}
+	m.providerCounts = map[string]int{"TruyenQQ": 0, "MangaDex": 0, "CuuTruyen": 0, "BaoTangTruyen": 3}
+	if got := m.headerNotice(); !strings.Contains(got, "CuuTruyen, MangaDex, TruyenQQ lỗi (1/4 nguồn)") {
+		t.Errorf("notice = %q", got)
+	}
+}
+
+func TestFailedSourcesNoticeFitsNarrowScreen(t *testing.T) {
+	m := testSearchModel()
+	m.width, m.height = 50, 30
+	m.results = []models.Manga{{ID: "1", Title: "Naruto"}}
+	m.providerErrors = map[string]string{"MangaDex": "x", "CuuTruyen": "x", "BaoTangTruyen": "x"}
+	m.providerCounts = map[string]int{"MangaDex": 0, "CuuTruyen": 0, "BaoTangTruyen": 0, "TruyenQQ": 1}
+	if !strings.Contains(m.View().Content, "Naruto") {
+		t.Error("the warning replaced the screen")
+	}
+}
+
+func TestCoverAlwaysFitsItsCard(t *testing.T) {
+	coverFor := func(m SearchModel) coverRenderedMsg {
+		box := m.previewBox()
+		return coverRenderedMsg{mangaID: "1", coverURL: "u", box: box, rendered: imgrender.RenderedImage{
+			EscapeSequence: "\x1bPq\x1b\\", WidthPx: box.cols * box.cellW, HeightPx: box.rows * box.cellH,
+		}}
+	}
+	check := func(name string, m SearchModel) {
+		t.Helper()
+		view, layout := m.buildContent()
+		if !layout.cover.draw {
+			return
+		}
+		border := 0
+		for i, line := range strings.Split(view, "\n") {
+			if strings.Contains(line, "╰") {
+				border = i + 1
+			}
+		}
+		if last := layout.cover.imgRow + m.currentCover.HeightPx/m.previewBox().cellH - 1; last >= border {
+			t.Errorf("%s: cover ends on row %d, card border is on row %d", name, last, border)
+		}
+	}
+	for _, height := range []int{20, 21, 22, 24, 26, 30, 50} {
+		m := testSearchModel()
+		m.width, m.height = 100, height
+		m.results = []models.Manga{{ID: "1", Title: "Naruto", CoverURL: "u"}}
+		m.updateFocusedCover()
+		show := func(msg tea.Msg) {
+			next, _ := m.Update(msg)
+			m = next.(SearchModel)
+		}
+		show(coverFor(m))
+		if m.currentCover == nil {
+			t.Fatalf("height %d: no cover", height)
+		}
+		check("fresh", m)
+
+		// The /update result takes a row above the lists.
+		show(noticeMsg("Đã là bản mới nhất."))
+		check("with notice", m)
+		show(coverFor(m))
+		check("notice, rendered again", m)
+		m.systemMsg = ""
+
+		// The last snapshot reports a failed source: the warning takes rows.
+		show(resultsMsg{Manga: m.results, ProviderCounts: map[string]int{"A": 1, "B": 0}, ProviderErrors: map[string]string{"B": "x"}})
+		check("with warning", m)
+		show(coverFor(m))
+		if m.currentCover == nil {
+			t.Errorf("height %d: the cover did not come back", height)
+		}
+		check("warning, rendered again", m)
+	}
+
+	m := testSearchModel()
+	m.width, m.height = 160, 50
+	m.results = []models.Manga{{ID: "1", CoverURL: "u"}}
+	m.updateFocusedCover()
+	big := coverFor(m)
+	next, _ := m.Update(big)
+	next, _ = next.Update(tea.WindowSizeMsg{Width: 100, Height: 26})
+	next, _ = next.Update(big) // a render for the old size arrives late
+	check("after resize", next.(SearchModel))
+}
+
+func TestSearchViewportScrollsWithCursor(t *testing.T) {
+	m := testSearchModel()
+	m.width = 80
+	m.height = 12
+	m.currentQuery = "shonen"
+	for i := 0; i < 20; i++ {
+		m.results = append(m.results, models.Manga{ID: fmt.Sprintf("m%d", i), Title: fmt.Sprintf("UniqueMangaTitle%d", i)})
+	}
+
+	visible := m.listVisibleItems()
+	if visible < 1 {
+		t.Fatalf("expected visible items > 0, got %d", visible)
+	}
+
+	target := visible + 3
+	for i := 0; i < target; i++ {
+		newM, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+		m = newM.(SearchModel)
+	}
+
+	if m.cursor != target {
+		t.Errorf("expected cursor %d, got %d", target, m.cursor)
+	}
+	if m.viewportStart <= 0 {
+		t.Errorf("expected viewportStart > 0 after scrolling down, got %d", m.viewportStart)
+	}
+
+	view := m.View().Content
+	if strings.Contains(view, m.results[0].Title) {
+		t.Errorf("first result should be scrolled out of view")
+	}
+
+	for i := 0; i < target; i++ {
+		newM, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+		m = newM.(SearchModel)
+	}
+
+	if m.cursor != 0 {
+		t.Errorf("expected cursor 0, got %d", m.cursor)
+	}
+	if m.viewportStart != 0 {
+		t.Errorf("expected viewportStart 0 after scrolling back, got %d", m.viewportStart)
+	}
+}
+
+func TestSearchWindowSizeAdjustsViewport(t *testing.T) {
+	m := testSearchModel()
+	m.width = 80
+	m.height = 24
+	m.results = make([]models.Manga, 100)
+	m.cursor = 50
+	m.viewportStart = 45
+
+	newM, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 10})
+	m = newM.(SearchModel)
+
+	if m.height != 10 {
+		t.Errorf("expected height 10, got %d", m.height)
+	}
+	visible := m.listVisibleItems()
+	if m.cursor >= m.viewportStart+visible {
+		t.Errorf("cursor %d should be inside viewport [%d, %d) after resize", m.cursor, m.viewportStart, m.viewportStart+visible)
+	}
+}
+
+func TestSearchViewFitsTerminalHeight(t *testing.T) {
+	m := testSearchModel()
+	m.width = 80
+	m.height = 12
+	m.currentQuery = "shonen"
+	for i := 0; i < 50; i++ {
+		m.results = append(m.results, models.Manga{ID: fmt.Sprintf("m%d", i), Title: fmt.Sprintf("UniqueMangaTitle%d", i)})
+	}
+
+	view := m.View().Content
+	plain := stripANSI(view)
+	lines := strings.Count(plain, "\n")
+	if lines > m.height {
+		t.Errorf("rendered view has %d lines, exceeding terminal height %d", lines, m.height)
+	}
+}
+
+var ansiRe = regexp.MustCompile("\x1b\\[[0-9;]*[a-zA-Z]|\x1b_G[^\x1b]*\x1b\\\\")
+
+func stripANSI(s string) string {
+	return ansiRe.ReplaceAllString(s, "")
 }

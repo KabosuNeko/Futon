@@ -11,7 +11,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-
 	"github.com/KabosuNeko/Futon/internal/api"
 	"github.com/KabosuNeko/Futon/internal/models"
 	"github.com/KabosuNeko/Futon/internal/storage"
@@ -332,5 +331,32 @@ func TestExportSaysHowLongItWaitsForARateLimit(t *testing.T) {
 	send(exportWaitTickMsg(msg.limitedUntil))
 	if ctx.Err() == nil || m.chapter.flashMsg != "Đang hủy xuất CBZ..." {
 		t.Errorf("after esc: cancelled=%v flash=%q", ctx.Err() != nil, m.chapter.flashMsg)
+	}
+}
+
+func TestExportAllKeepsChaptersWithTheSameFileName(t *testing.T) {
+	img := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"))
+	}))
+	defer img.Close()
+	t.Setenv("XDG_DOWNLOAD_DIR", t.TempDir())
+	chapters := []models.Chapter{{Title: "A 1/2"}, {Title: "A 1-2"}, {Title: "a 1:2"}, {}, {}}
+	msg := exportAllChaptersCmd(context.Background(), "m", urlProvider{urls: []string{img.URL}}, "T", chapters)().(batchExportMsg)
+	dir := msg.destDir
+	for !msg.final {
+		msg = msg.next().(batchExportMsg)
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || msg.done != len(chapters) || len(files) != len(chapters) {
+		t.Errorf("done %d, files %v, %v; want %d", msg.done, files, err, len(chapters))
+	}
+}
+
+func TestExportFlashNamesTheChapterOnce(t *testing.T) {
+	m := NewChapterListModel("m", "T", nil)
+	m.chapters = []models.Chapter{{ID: "c", Title: "Chương 12"}}
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
+	if flash := next.(ChapterListModel).flashMsg; !strings.Contains(flash, "Chương 12") || strings.Contains(flash, "Chapter Chương") {
+		t.Errorf("flash = %q", flash)
 	}
 }

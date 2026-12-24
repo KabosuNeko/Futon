@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/models"
+	"github.com/KabosuNeko/Futon/internal/storage"
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 	"github.com/mattn/go-runewidth"
 )
@@ -609,6 +610,22 @@ func TestReaderPaintsNothingAfterEsc(t *testing.T) {
 		m = updated.(ReaderModel)
 		if raw := collectRawPayloads(cmd); raw != "" {
 			t.Errorf("%T after esc painted %q over the next screen", msg, raw)
+		}
+	}
+}
+
+func TestLeavingBeforePagesLoadKeepsSavedPage(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const mangaID = "early-esc"
+	if err := storage.SaveHistory(mangaID, "T", "", "", "c1", "1", 30); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: 'c', Mod: tea.ModCtrl}} {
+		m := NewReaderModel(mangaID, "T", "c1", "1", []string{"c1"}, 0, -1, nil)
+		_, cmd := m.Update(key)
+		execCmd(cmd)
+		if h, ok := storage.GetHistory(mangaID, ""); !ok || h.PageIndex != 30 {
+			t.Errorf("%s before the page list loads: history = %+v, want page 30", key, h)
 		}
 	}
 }
