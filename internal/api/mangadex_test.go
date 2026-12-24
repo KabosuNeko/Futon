@@ -307,3 +307,10 @@ func TestMangaDexKeepsChaptersThatRestartInEachVolume(t *testing.T) {
 		t.Errorf("one volume = %q, want one entry per number", got)
 	}
 }
+
+func TestMangaDexEmptyFirstLatestPageIsAnError(t *testing.T) {
+	newMangaDexTestServer(t, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"data":[]}`) })
+	if got, err := NewMangaDexProvider().FetchLatest(context.Background(), 1); err != errEmptyList {
+		t.Errorf("empty first page = %+v, %v; want errEmptyList", got, err)
+	}
+}

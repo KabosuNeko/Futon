@@ -147,9 +147,10 @@ func (m *MangaDexProvider) Search(ctx context.Context, query string) ([]models.M
 }
 
 func (m *MangaDexProvider) FetchLatest(ctx context.Context, page int) ([]models.Manga, error) {
+	page = max(1, page)
 	ids, err := m.latestIDs(ctx, page)
 	if err != nil || len(ids) == 0 {
-		return nil, err // without ids, /manga would list arbitrary titles
+		return firstPage(nil, err, page) // without ids, /manga would list arbitrary titles
 	}
 	params := m.listParams(len(ids), 0)
 	params["ids[]"] = ids
@@ -171,7 +172,7 @@ func (m *MangaDexProvider) latestIDs(ctx context.Context, page int) ([]string, e
 	const limit = 50
 	params := url.Values{
 		"limit":                {strconv.Itoa(limit)},
-		"offset":               {strconv.Itoa((max(1, page) - 1) * limit)},
+		"offset":               {strconv.Itoa((page - 1) * limit)},
 		"translatedLanguage[]": {m.Lang()},
 		"includeExternalUrl":   {"0"},
 		"order[readableAt]":    {"desc"},
