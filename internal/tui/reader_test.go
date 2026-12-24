@@ -532,7 +532,7 @@ func TestReaderRawFrameHasNoEscapesFromTitles(t *testing.T) {
 
 func TestChapterTitlesAreCleanedOnLoad(t *testing.T) {
 	p := escProvider{}
-	msg := fetchChaptersCmd(p, "m")().(chaptersLoadedMsg)
+	msg := fetchChaptersCmd(context.Background(), p, "m")().(chaptersLoadedMsg)
 	if strings.ContainsRune(msg.Chapters[0].Title, 0x1b) {
 		t.Errorf("chapter title kept an escape: %q", msg.Chapters[0].Title)
 	}

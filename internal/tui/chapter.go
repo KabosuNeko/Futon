@@ -14,6 +14,11 @@ import (
 )
 
 type ChapterListModel struct {
+	// ctx covers the request for the chapter list; cancel drops it when the
+	// screen is left.
+	ctx    context.Context
+	cancel context.CancelFunc
+
 	mangaID       string
 	mangaTitle    string
 	coverURL      string // saved with favorites, for the /fav preview
@@ -41,7 +46,10 @@ type ChapterListModel struct {
 }
 
 func NewChapterListModel(mangaID, mangaTitle string, provider api.MangaProvider) ChapterListModel {
+	ctx, cancel := context.WithCancel(context.Background())
 	return ChapterListModel{
+		ctx:        ctx,
+		cancel:     cancel,
 		mangaID:    mangaID,
 		mangaTitle: mangaTitle,
 		provider:   provider,
@@ -52,7 +60,7 @@ func NewChapterListModel(mangaID, mangaTitle string, provider api.MangaProvider)
 }
 
 func (m ChapterListModel) Init() tea.Cmd {
-	return fetchChaptersCmd(m.provider, m.mangaID)
+	return fetchChaptersCmd(m.ctx, m.provider, m.mangaID)
 }
 
 func (m ChapterListModel) selectCurrentChapter() (ChapterListModel, tea.Cmd) {
@@ -127,6 +135,7 @@ func (m ChapterListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.flashMsg = "Đang hủy xuất CBZ..."
 				return m, nil
 			}
+			m.cancel()
 			return m, func() tea.Msg { return BackToSearchMsg{} }
 
 		case "ctrl+f":

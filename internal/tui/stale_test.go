@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/api"
@@ -111,5 +113,29 @@ func TestLatePageListErrorKeepsTheOpenPages(t *testing.T) {
 	m, _ = m.update(pagesLoadedMsg{ChapterID: "c1", Err: errors.New("canceled")})
 	if m.step != stepRead || m.total != 2 {
 		t.Errorf("step = %v with %d pages, want the open page kept", m.step, m.total)
+	}
+}
+
+// slowProvider answers a chapter list only once the request is cancelled.
+type slowProvider struct{ pagedProvider }
+
+func (slowProvider) FetchChapters(ctx context.Context, _ string) ([]models.Chapter, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(5 * time.Second):
+		return nil, errors.New("not cancelled")
+	}
+}
+
+func TestLeavingTheChapterListDropsItsRequest(t *testing.T) {
+	m := NewChapterListModel("A", "T", slowProvider{})
+	reply := make(chan tea.Msg, 1)
+	fetch := m.Init()
+	go func() { reply <- fetch() }()
+	m.Update(key("esc"))
+	// The reply would replace the list when the same manga is opened again.
+	if msg := <-reply; msg != nil {
+		t.Errorf("the chapter list that was left still answered: %+v", msg)
 	}
 }

@@ -71,9 +71,14 @@ type chaptersLoadedMsg struct {
 	Err      error
 }
 
-func fetchChaptersCmd(p api.MangaProvider, mangaID string) tea.Cmd {
+// fetchChaptersCmd says nothing once ctx is cancelled: the same manga may be
+// open again, and a late reply would replace its list.
+func fetchChaptersCmd(ctx context.Context, p api.MangaProvider, mangaID string) tea.Cmd {
 	return func() tea.Msg {
-		chapters, err := p.FetchChapters(context.Background(), mangaID)
+		chapters, err := p.FetchChapters(ctx, mangaID)
+		if ctx.Err() != nil {
+			return nil
+		}
 		for i := range chapters {
 			chapters[i].Title = api.CleanText(chapters[i].Title)
 			chapters[i].Number = api.CleanText(chapters[i].Number)
