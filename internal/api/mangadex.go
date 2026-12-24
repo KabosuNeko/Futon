@@ -155,14 +155,11 @@ func (m *MangaDexProvider) FetchLatest(ctx context.Context, page int) ([]models.
 	params := m.listParams(len(ids), 0)
 	params["ids[]"] = ids
 	mangas, _, err := m.list(ctx, params)
-	if err != nil {
-		return nil, err
-	}
 	// The API ignores the order of ids[].
 	slices.SortFunc(mangas, func(a, b models.Manga) int {
 		return slices.Index(ids, a.ID) - slices.Index(ids, b.ID)
 	})
-	return mangas, nil
+	return firstPage(mangas, err, page)
 }
 
 // latestIDs returns the manga of the newest chapters in the configured

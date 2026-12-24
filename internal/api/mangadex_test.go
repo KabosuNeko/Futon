@@ -309,8 +309,16 @@ func TestMangaDexKeepsChaptersThatRestartInEachVolume(t *testing.T) {
 }
 
 func TestMangaDexEmptyFirstLatestPageIsAnError(t *testing.T) {
-	newMangaDexTestServer(t, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"data":[]}`) })
-	if got, err := NewMangaDexProvider().FetchLatest(context.Background(), 1); err != errEmptyList {
-		t.Errorf("empty first page = %+v, %v; want errEmptyList", got, err)
+	for _, chapters := range []string{`{"data":[]}`, `{"data":[{"relationships":[{"id":"m","type":"manga"}]}]}`} {
+		newMangaDexTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/chapter" {
+				fmt.Fprint(w, chapters)
+				return
+			}
+			fmt.Fprint(w, `{"data":[]}`)
+		})
+		if got, err := NewMangaDexProvider().FetchLatest(context.Background(), 1); err != errEmptyList {
+			t.Errorf("chapters %s: latest = %+v, %v; want errEmptyList", chapters, got, err)
+		}
 	}
 }
