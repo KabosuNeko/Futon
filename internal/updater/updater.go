@@ -63,8 +63,8 @@ func installScriptURL(ref string) string {
 }
 
 // InstallScriptCommand returns the install.sh invocation that `futon update`
-// runs. ref is the release tag to take install.sh
-// from ("" for main). Callers wire stdin/stdout/stderr.
+// runs. ref is the release tag to take install.sh from ("" for main). Callers
+// wire stdin/stdout/stderr.
 func InstallScriptCommand(ref string) *exec.Cmd {
 	return exec.Command("bash", "-c", installScript, "futon-install", installScriptURL(ref))
 }
