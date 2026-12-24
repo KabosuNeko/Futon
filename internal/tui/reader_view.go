@@ -136,7 +136,9 @@ func (m ReaderModel) frameContent() string {
 			}
 			b.WriteString(m.centerText(fmt.Sprintf("Đang tải trang %d...", m.currentIdx+1)))
 		} else {
-			b.WriteString(m.centeredImage(img))
+			left, top, _, _ := m.imageRect(img)
+			fmt.Fprintf(&b, "\x1b[%d;%dH", top+1, left+1)
+			b.WriteString(img.EscapeSequence) // megabytes: copied only once
 		}
 
 		w, h := m.screenSize()
@@ -208,11 +210,6 @@ func (m ReaderModel) imageRect(img imgrender.RenderedImage) (offsetX, offsetY, c
 	offsetX = max(0, (cols-cellsW)/2)
 	offsetY = max(0, (m.viewRows()-cellsH)/2)
 	return offsetX, offsetY, cellW, cellH
-}
-
-func (m ReaderModel) centeredImage(img imgrender.RenderedImage) string {
-	offsetX, offsetY, _, _ := m.imageRect(img)
-	return fmt.Sprintf("\x1b[%d;%dH", offsetY+1, offsetX+1) + img.EscapeSequence
 }
 
 // footerHint is one reader footer entry; lower prio values are kept longer.
