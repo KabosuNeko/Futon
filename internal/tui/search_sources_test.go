@@ -130,7 +130,7 @@ func TestInitWithNoEnabledSourceShowsError(t *testing.T) {
 	m.providerToggles = []bool{false, false}
 
 	var init searchInitMsg
-	for _, msg := range drainBatch(t, m.Init()) {
+	for _, msg := range collectMessages(m.Init()) {
 		if got, ok := msg.(searchInitMsg); ok {
 			init = got
 		}

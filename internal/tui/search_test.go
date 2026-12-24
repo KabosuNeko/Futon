@@ -291,7 +291,7 @@ func TestStreamedResultsApplyWhileSearching(t *testing.T) {
 	}
 
 	var final resultsMsg
-	for _, sub := range drainBatch(t, next) {
+	for _, sub := range collectMessages(next) {
 		if m, ok := sub.(resultsMsg); ok {
 			final = m
 		}
@@ -308,23 +308,6 @@ func TestStreamedResultsApplyWhileSearching(t *testing.T) {
 	if len(sm2.results) != 1 {
 		t.Errorf("results after final = %d, want 1", len(sm2.results))
 	}
-}
-
-// drainBatch runs nested batch commands and returns every message they emit.
-func drainBatch(t *testing.T, cmd tea.Cmd) []tea.Msg {
-	t.Helper()
-	if cmd == nil {
-		return nil
-	}
-	msg := cmd()
-	if batch, ok := msg.(tea.BatchMsg); ok {
-		var out []tea.Msg
-		for _, c := range batch {
-			out = append(out, drainBatch(t, c)...)
-		}
-		return out
-	}
-	return []tea.Msg{msg}
 }
 
 func TestSourceTogglesMigrateMergedSourcesToTruyenQQ(t *testing.T) {

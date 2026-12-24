@@ -42,11 +42,13 @@ func runResults(t *testing.T, m SearchModel, cmd tea.Cmd) SearchModel {
 	t.Helper()
 	for cmd != nil {
 		var next tea.Cmd
-		for _, msg := range drainBatch(t, cmd) {
+		for _, msg := range collectMessages(cmd) {
 			if res, ok := msg.(resultsMsg); ok {
 				updated, c := m.Update(res)
 				m = updated.(SearchModel)
-				next = c
+				if res.Stream != nil { // after the last one only timers follow
+					next = c
+				}
 			}
 		}
 		cmd = next
