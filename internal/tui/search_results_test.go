@@ -252,3 +252,15 @@ func TestStaleSearchSnapshotIgnored(t *testing.T) {
 		t.Error("current final snapshot must clear isSearching")
 	}
 }
+
+func TestReplyOfASourceTurnedOffKeepsTheNoSourceError(t *testing.T) {
+	m := testSearchModel()
+	next, _ := m.Update(searchInitMsg{}) // the first feed is on its way
+	m, _ = next.(SearchModel).switchView(viewSources)
+	m.providerToggles = []bool{false, false}
+	m, _ = m.switchView(viewFeed)
+	next, _ = m.Update(resultsMsg{Manga: []models.Manga{{ID: "1"}}})
+	if m = next.(SearchModel); m.err != errNoSource || len(m.results) > 0 {
+		t.Errorf("err = %v with %d results, want errNoSource", m.err, len(m.results))
+	}
+}

@@ -33,11 +33,11 @@ func (m *SearchModel) maybeLoadMore() tea.Cmd {
 // requestResults starts a latest/filter/search request, cancelling the one in
 // flight. With appendResults the new page is added below the current list.
 func (m *SearchModel) requestResults(mode resultMode, page int, appendResults bool) tea.Cmd {
+	m.cancelInFlight()
 	active, ok := m.activeOrError()
 	if !ok {
 		return nil
 	}
-	m.cancelInFlight()
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancelRequest = cancel
 
@@ -73,7 +73,7 @@ func (m *SearchModel) requestResults(mode resultMode, page int, appendResults bo
 	default:
 		cmd = searchAllCmd(ctx, active, m.currentQuery)
 	}
-	return m.newSearchCmd(cmd)
+	return searchRequestCmd(m.pendingSeq, cmd)
 }
 
 // reloadEmptyFeed loads the latest list when the feed has nothing to show:
@@ -86,8 +86,10 @@ func (m *SearchModel) reloadEmptyFeed() tea.Cmd {
 	return m.requestResults(resultsLatest, 1, false)
 }
 
-// cancelInFlight aborts the current result request, if any.
+// cancelInFlight aborts the current result request, if any, and makes its
+// late replies stale.
 func (m *SearchModel) cancelInFlight() {
+	m.pendingSeq++
 	if m.cancelRequest != nil {
 		m.cancelRequest()
 		m.cancelRequest = nil
@@ -140,12 +142,6 @@ func searchRequestCmd(requestID int, cmd tea.Cmd) tea.Cmd {
 		}
 		return msg
 	}
-}
-
-// newSearchCmd starts a new request generation.
-func (m *SearchModel) newSearchCmd(cmd tea.Cmd) tea.Cmd {
-	m.pendingSeq++
-	return searchRequestCmd(m.pendingSeq, cmd)
 }
 
 func debounceSearch(query string, delay time.Duration) tea.Cmd {
