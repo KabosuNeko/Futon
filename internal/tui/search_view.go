@@ -138,7 +138,7 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 		previewInnerW := previewPaneW - 4
 
 		key.isSplit = true
-		key.clearFrom = bodyRow + previewImageRowOffset - 1 // the blank rows above the cover
+		key.clearFrom = imgRow
 		key.clearTo = bodyRow + boxH - 2
 		key.eraseCol = previewCol + 3
 		key.eraseW = max(1, previewInnerW-2)
@@ -219,12 +219,13 @@ func (m SearchModel) renderPreviewPane() string {
 	}
 
 	contentLines = append(contentLines, source, author,
-		strings.Join(metaParts, "  ·  "), strings.Join(genreBadges, " "), "", "")
+		strings.Join(metaParts, "  ·  "), strings.Join(genreBadges, " "))
 
 	boxH := m.cardHeight() // the cover is painted on the empty rows left
-	contentLines = append(contentLines, m.coverStatus())
+	// The fixed height leaves a spare row for details that wrap in a narrow pane.
+	details := lipgloss.NewStyle().Width(w - 4).Height(previewImageRowOffset).Render(strings.Join(contentLines, "\n"))
 
-	return cardStyle.Width(w).Height(boxH).Render(strings.Join(contentLines, "\n"))
+	return cardStyle.Width(w).Height(boxH).Render(details + "\n" + m.coverStatus())
 }
 
 // coverStatus is the line shown in place of a cover, "" when there is one.

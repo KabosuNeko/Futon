@@ -430,6 +430,23 @@ func TestSearchCoverPaintKeepsTheStatusLine(t *testing.T) {
 	}
 }
 
+// On an 80 column terminal the year and status need two rows.
+func TestSearchCoverAreaHoldsNoDetails(t *testing.T) {
+	m, rendered := splitSearchModelWithCover()
+	m.width, m.currentCover = 80, &rendered
+	m.results[0].Year, m.results[0].Status, m.results[0].Genres = "2024", "completed", []string{"Action"}
+	key := m.coverPaintState()
+	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
+	if !strings.Contains(strings.Join(lines, "\n"), "[Action]") {
+		t.Fatal("the genre is not on screen")
+	}
+	for row := key.clearFrom; row <= key.clearTo; row++ {
+		if under := ansi.Cut(lines[row-1], key.eraseCol-1, key.eraseCol-1+key.eraseW); strings.TrimSpace(under) != "" {
+			t.Errorf("row %d: the cover erases %q", row, under)
+		}
+	}
+}
+
 func TestSearchCoverClearsWhenLayoutLeavesSplit(t *testing.T) {
 	m, rendered := splitSearchModelWithCover()
 
