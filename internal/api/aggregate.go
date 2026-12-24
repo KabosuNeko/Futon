@@ -22,7 +22,8 @@ type Snapshot struct {
 	Manga          []models.Manga
 	ProviderCounts map[string]int
 	ProviderErrors map[string]string
-	// Err is set on the final snapshot when every provider failed.
+	// Err is set on the final snapshot when nothing was found and a provider
+	// failed: the empty list may be that provider's fault.
 	Err error
 	// Final marks the last snapshot; the channel is closed after it.
 	Final bool
