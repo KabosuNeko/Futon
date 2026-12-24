@@ -57,4 +57,7 @@ func TestApplyPreloadedChapterResetsState(t *testing.T) {
 	if m.preloadedChapID != "" {
 		t.Errorf("expected preloaded state cleared")
 	}
+	if m.step != stepRead {
+		t.Errorf("step = %v, want the preloaded page to be shown", m.step)
+	}
 }
