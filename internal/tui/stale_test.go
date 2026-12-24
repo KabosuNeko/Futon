@@ -81,13 +81,27 @@ func TestFeedResultsLeaveFavoritesTabAlone(t *testing.T) {
 	}
 }
 
-func TestLatePageDoesNotStopAChapterChange(t *testing.T) {
-	m := newReadingModel(2)
-	m.imageData[0] = []byte{1}
-	m = press(m, "j")
-	m, _ = m.update(downloadProgressMsg{index: 1, chapterID: "c1", data: []byte{1}})
-	if m.step != stepLoadingNext {
-		t.Errorf("step = %v, want the next chapter still opening", m.step)
+// Leaving a chapter cancels its requests, so their replies come at once.
+func TestLateRepliesDoNotStopAChapterChange(t *testing.T) {
+	canceled := errors.New("context canceled")
+	loading, reading := NewReaderModel("m1", "T", "c1", "1", []string{"c1", "c2"}, 0, 0, nil), newReadingModel(2)
+	onlyFirst := newReadingModel(2)
+	onlyFirst.imageData[0] = []byte{1}
+	for name, tc := range map[string]struct {
+		m     ReaderModel
+		reply tea.Msg
+	}{
+		"page list":          {loading, pagesLoadedMsg{ChapterID: "c1", URLs: []string{"u"}}},
+		"page list canceled": {loading, pagesLoadedMsg{ChapterID: "c1", Err: canceled}},
+		"page":               {reading, downloadProgressMsg{index: 0, chapterID: "c1", data: []byte{1}}},
+		"page canceled":      {reading, downloadProgressMsg{index: 0, chapterID: "c1", err: canceled}},
+		"other page":         {onlyFirst, downloadProgressMsg{index: 1, chapterID: "c1", data: []byte{1}}},
+		"failed render":      {onlyFirst, renderDoneMsg{index: 0, chapterID: "c1", err: errors.New("unknown format")}},
+	} {
+		m, _ := press(tc.m, "j").update(tc.reply)
+		if m.step != stepLoadingNext {
+			t.Errorf("%s: step = %v, want the next chapter still opening", name, m.step)
+		}
 	}
 }
 
