@@ -114,7 +114,7 @@ func exportAllChaptersCmd(ctx context.Context, mangaID string, provider api.Mang
 	return func() tea.Msg {
 		baseDir, err := export.GetDefaultExportDir()
 		if err != nil {
-			baseDir = "."
+			return batchExportMsg{mangaID: mangaID, final: true, err: err}
 		}
 		mangaDir := filepath.Join(baseDir, export.SanitizeFilename(mangaTitle))
 		if err := os.MkdirAll(mangaDir, 0o755); err != nil {

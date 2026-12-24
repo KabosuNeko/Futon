@@ -125,7 +125,7 @@ func GetDefaultExportDir() (string, error) {
 	}
 	dir := filepath.Join(downloadsDir(home), "Futon")
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		return ".", err
+		return "", fmt.Errorf("tạo thư mục download: %w", err)
 	}
 	return dir, nil
 }
@@ -173,7 +173,7 @@ func ExportImagesToCBZ(mangaTitle, chapterNumber string, images [][]byte, destDi
 		var err error
 		destDir, err = GetDefaultExportDir()
 		if err != nil {
-			destDir = "."
+			return "", err
 		}
 	}
 

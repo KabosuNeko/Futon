@@ -102,6 +102,21 @@ func TestGetDefaultExportDir(t *testing.T) {
 	}
 }
 
+func TestExportFailsWithoutADownloadFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_DOWNLOAD_DIR", "")
+	if err := os.WriteFile(filepath.Join(home, "Downloads"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	path, err := ExportImagesToCBZ("T", "1", [][]byte{[]byte("\xff\xd8\xff\xe0")}, "")
+	if files, _ := filepath.Glob("*"); err == nil || len(files) > 0 {
+		t.Errorf("exported to %q (%v), files in the working folder: %v; want an error", path, err, files)
+	}
+}
+
 func TestDetectImageExt(t *testing.T) {
 	cases := []struct {
 		name string
