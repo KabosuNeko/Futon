@@ -427,8 +427,6 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 		}
 
 		m.cancelInFlight()
-		m.loadingMore = false
-		m.appendBase = nil
 
 		if strings.HasPrefix(trimmed, "/") {
 			m.currentQuery = ""

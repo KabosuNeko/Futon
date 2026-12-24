@@ -36,6 +36,7 @@ func (m *SearchModel) requestResults(mode resultMode, page int, appendResults bo
 	m.cancelInFlight()
 	active, ok := m.activeOrError()
 	if !ok {
+		m.results = nil // the error hides them
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -51,8 +52,6 @@ func (m *SearchModel) requestResults(mode resultMode, page int, appendResults bo
 		m.appendBase = m.results
 		m.loadingMore = true
 	} else {
-		m.appendBase = nil
-		m.loadingMore = false
 		m.results = nil
 		m.cursor = 0
 		m.viewportStart = 0
@@ -90,6 +89,8 @@ func (m *SearchModel) reloadEmptyFeed() tea.Cmd {
 // late replies stale.
 func (m *SearchModel) cancelInFlight() {
 	m.pendingSeq++
+	m.loadingMore = false
+	m.appendBase = nil
 	if m.cancelRequest != nil {
 		m.cancelRequest()
 		m.cancelRequest = nil

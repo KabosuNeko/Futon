@@ -264,3 +264,20 @@ func TestReplyOfASourceTurnedOffKeepsTheNoSourceError(t *testing.T) {
 		t.Errorf("err = %v with %d results, want errNoSource", m.err, len(m.results))
 	}
 }
+
+func TestFeedLoadsAgainAfterEverySourceWasOff(t *testing.T) {
+	m := testSearchModel()
+	m.results, m.page, m.hasMore = []models.Manga{{ID: "1"}}, 1, true
+	_ = m.requestResults(resultsLatest, 2, true)
+	m.providerToggles = []bool{false, false}
+	m, _ = m.switchView(viewFeed)
+	if _, ok := m.focusedManga(); ok {
+		t.Error("enter still opens a result hidden by the error")
+	}
+
+	m.providerToggles[0] = true
+	m, _ = m.switchView(viewFilters)
+	if m, _, _ = m.handleKeyMsg(key("esc")); m.loadingMore || !m.isSearching {
+		t.Errorf("loadingMore = %v, isSearching = %v; want the first page loading", m.loadingMore, m.isSearching)
+	}
+}
