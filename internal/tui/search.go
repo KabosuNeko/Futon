@@ -293,9 +293,10 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 		m.searchingProviders = nil
 		m.cancelRequest = nil
 		// Paged lists end when a page brings nothing new.
-		m.hasMore = m.listMode != resultsSearch && len(m.mergeResults(msg.Manga)) > len(m.appendBase)
+		merged := m.mergeResults(msg.Manga)
+		m.hasMore = m.listMode != resultsSearch && len(merged) > len(m.appendBase)
 		if appending {
-			m.results = m.mergeResults(msg.Manga)
+			m.results = merged
 			m.appendBase = nil
 			if msg.Err != nil {
 				// Every source failed: ask for this page again on the next try.
