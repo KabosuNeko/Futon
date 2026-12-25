@@ -230,7 +230,7 @@ func (m SearchModel) handleEnter() (SearchModel, tea.Cmd, bool) {
 		return newM, cmd, true
 	}
 
-	if val == "" {
+	if val == "" || m.view == viewSources {
 		return m, nil, true
 	}
 	m.view = viewFeed
