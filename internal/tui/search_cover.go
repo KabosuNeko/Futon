@@ -208,8 +208,8 @@ func sameCoverArea(a, b coverPaintKey) bool {
 		a.eraseCol == b.eraseCol && a.eraseW == b.eraseW
 }
 
-// coverSequence erases the preview area and draws the cover on it, leaving the
-// cursor where it was.
+// coverSequence erases the preview area and draws the cover on it, or again
+// the status line that the erase removed, leaving the cursor where it was.
 func (m SearchModel) coverSequence(key coverPaintKey) string {
 	deleteAll := m.renderer.Clear()
 	if !key.isSplit {
@@ -222,10 +222,11 @@ func (m SearchModel) coverSequence(key coverPaintKey) string {
 		clearSeq.WriteString(fmt.Sprintf("\x1b[%d;%dH\x1b[%dX", r, key.eraseCol, key.eraseW))
 	}
 
-	if !key.draw {
-		return fmt.Sprintf("\x1b[s%s\x1b[u", clearSeq.String())
+	content := m.coverStatus()
+	if key.draw {
+		content = m.currentCover.EscapeSequence
 	}
-	return fmt.Sprintf("\x1b[s%s\x1b[%d;%dH%s\x1b[u", clearSeq.String(), key.imgRow, key.imgCol, m.currentCover.EscapeSequence)
+	return fmt.Sprintf("\x1b[s%s\x1b[%d;%dH%s\x1b[u", clearSeq.String(), key.imgRow, key.imgCol, content)
 }
 
 // coverBox is the room for the cover in the preview card, in cells, and the

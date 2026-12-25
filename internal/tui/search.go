@@ -426,11 +426,7 @@ func (m SearchModel) update(msg tea.Msg) (SearchModel, tea.Cmd) {
 			return m, cmd // only spaces changed
 		}
 
-		// Any change makes in-flight results belong to an older request.
 		m.cancelInFlight()
-		m.pendingSeq++
-		m.loadingMore = false
-		m.appendBase = nil
 
 		if strings.HasPrefix(trimmed, "/") {
 			m.currentQuery = ""

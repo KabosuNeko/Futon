@@ -101,7 +101,7 @@ func saveImageCmd(provider api.MangaProvider, chapterID string, data []byte, man
 		}
 		dir, err := export.GetDefaultExportDir()
 		if err != nil {
-			return imageSavedMsg{err: fmt.Errorf("tạo thư mục download: %w", err)}
+			return imageSavedMsg{err: err}
 		}
 
 		stem := export.FileStem(mangaTitle, chapterNumber)

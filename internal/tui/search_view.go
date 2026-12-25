@@ -138,7 +138,7 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 		previewInnerW := previewPaneW - 4
 
 		key.isSplit = true
-		key.clearFrom = bodyRow + previewImageRowOffset - 1 // the blank rows above the cover
+		key.clearFrom = imgRow
 		key.clearTo = bodyRow + boxH - 2
 		key.eraseCol = previewCol + 3
 		key.eraseW = max(1, previewInnerW-2)
@@ -150,6 +150,9 @@ func (m SearchModel) buildContent() (string, searchLayout) {
 			key.draw = true
 			key.imgRow = imgRow
 			key.imgCol = previewCol + 2 + indent
+		} else {
+			key.imgRow = imgRow + 1 // the line of coverStatus
+			key.imgCol = previewCol + 2
 		}
 	}
 
@@ -216,18 +219,27 @@ func (m SearchModel) renderPreviewPane() string {
 	}
 
 	contentLines = append(contentLines, source, author,
-		strings.Join(metaParts, "  ·  "), strings.Join(genreBadges, " "), "", "")
+		strings.Join(metaParts, "  ·  "), strings.Join(genreBadges, " "))
 
 	boxH := m.cardHeight() // the cover is painted on the empty rows left
-	if m.coverLoading {
-		contentLines = append(contentLines, loadingStyle.Render("⏳ Đang tải ảnh bìa..."))
-	} else if m.currentCover == nil && focused.CoverURL == "" {
-		contentLines = append(contentLines, dimStyle.Render("󰋩 (Không có ảnh bìa)"))
-	} else if m.currentCover == nil {
-		contentLines = append(contentLines, dimStyle.Render("󰋩 (Chưa tải ảnh bìa)"))
-	}
+	// The fixed height leaves a spare row for details that wrap in a narrow pane.
+	details := lipgloss.NewStyle().Width(w - 4).Height(previewImageRowOffset).Render(strings.Join(contentLines, "\n"))
 
-	return cardStyle.Width(w).Height(boxH).Render(strings.Join(contentLines, "\n"))
+	return cardStyle.Width(w).Height(boxH).Render(details + "\n" + m.coverStatus())
+}
+
+// coverStatus is the line shown in place of a cover, "" when there is one.
+func (m SearchModel) coverStatus() string {
+	focused, _ := m.focusedManga()
+	switch {
+	case m.coverLoading:
+		return loadingStyle.Render("⏳ Đang tải ảnh bìa...")
+	case m.currentCover != nil:
+		return ""
+	case focused.CoverURL == "":
+		return dimStyle.Render("󰋩 (Không có ảnh bìa)")
+	}
+	return dimStyle.Render("󰋩 (Chưa tải ảnh bìa)")
 }
 
 var providerColors = map[string]string{
