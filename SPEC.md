@@ -65,7 +65,7 @@ Futon is a terminal manga reader: multi-source search, chapter browsing, inline 
 
 ### 4.2 Slash commands
 
-- **FR-C1** `src`: opens the source checklist; `space` toggles each provider on/off; state is **persisted to `userdata.json` immediately** (in a background command; rapid toggles are written in order); `esc` closes it and reloads the feed with the new sources.
+- **FR-C1** `src`: opens the source checklist; `space` toggles each provider on/off; state is **persisted to `userdata.json` immediately** (in a background command; rapid toggles are written in order); `esc` closes it and reloads the feed with the new sources. `enter` does nothing here unless a slash command is typed.
 - **FR-C2** `fav`: opens the favorites list (loaded async); `enter` opens a manga; `ctrl+d` removes a favorite.
 - **FR-C3** `his`: opens reading history (loaded async); `enter` loads the chapter list and goes **straight into the reader** at the saved chapter and page (staying on the list if that chapter no longer exists; `esc` from the reader returns to the list); `ctrl+d` removes an entry.
 - **FR-C4** `lang vi|en`: sets the chapter language for **MangaDex** (default `vi`), persisted to `userdata.json` (`chapter_lang`) and restored on launch; invalid syntax shows "Dùng: /lang vi hoặc /lang en".

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,6 +123,54 @@ func TestSourceCommandToggles(t *testing.T) {
 	}
 	if active[0].Name() != "BaoTangTruyen" {
 		t.Errorf("expected BaoTangTruyen, got %s", active[0].Name())
+	}
+}
+
+func TestEnterInSourcesTabDoesNothing(t *testing.T) {
+	for _, filter := range []string{"", "a"} { // "a" matches both sources
+		t.Run("filter="+filter, func(t *testing.T) {
+			m := testSearchModel()
+			m, _ = m.switchView(viewSources)
+			for _, r := range filter {
+				next, _ := m.Update(key(string(r)))
+				m = next.(SearchModel)
+			}
+			next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+			m = next.(SearchModel)
+			m.providerToggles[0] = false
+			seq := m.pendingSeq
+
+			next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			m = next.(SearchModel)
+			if m.view != viewSources {
+				t.Errorf("view = %v, want the sources tab", m.view)
+			}
+			if m.input.Value() != filter || m.filterQuery != filter {
+				t.Errorf("input = %q, filter = %q, want both %q", m.input.Value(), m.filterQuery, filter)
+			}
+			if m.sourceCursor != 1 {
+				t.Errorf("sourceCursor = %d, want 1", m.sourceCursor)
+			}
+			if !slices.Equal(m.providerToggles, []bool{false, true}) {
+				t.Errorf("toggles = %v, want [false true]", m.providerToggles)
+			}
+			if cmd != nil || m.pendingSeq != seq || m.isSearching {
+				t.Error("enter started a request")
+			}
+		})
+	}
+}
+
+func TestSlashCommandRunsInSourcesTab(t *testing.T) {
+	m := testSearchModel()
+	m, _ = m.switchView(viewSources)
+	for _, r := range "/fav" {
+		next, _ := m.Update(key(string(r)))
+		m = next.(SearchModel)
+	}
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got := next.(SearchModel).view; got != viewFavorites || cmd == nil {
+		t.Errorf("view = %v, cmd nil = %v; want the favorites tab loading", got, cmd == nil)
 	}
 }
 
