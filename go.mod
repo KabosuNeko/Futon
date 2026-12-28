@@ -9,7 +9,7 @@ require (
 	github.com/PuerkitoBio/goquery v1.14.0
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
 	github.com/charmbracelet/x/ansi v0.12.0
-	github.com/mattn/go-runewidth v0.0.33
+	github.com/mattn/go-runewidth v0.0.34
 	github.com/mattn/go-sixel v0.0.14
 	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0
