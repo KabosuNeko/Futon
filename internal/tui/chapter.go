@@ -59,6 +59,16 @@ func NewChapterListModel(mangaID, mangaTitle string, provider api.MangaProvider)
 	}
 }
 
+// openChapterList returns the list that msg asks for. The size is 0x0 while the
+// terminal has not told it.
+func openChapterList(msg ViewMangaMsg, provider api.MangaProvider, width, height int) ChapterListModel {
+	m := NewChapterListModel(msg.MangaID, msg.Title, provider)
+	m.setSize(width, height)
+	m.resumeChapterID = msg.ResumeChapterID
+	m.coverURL = msg.CoverURL
+	return m
+}
+
 func (m ChapterListModel) Init() tea.Cmd {
 	return fetchChaptersCmd(m.ctx, m.provider, m.mangaID)
 }

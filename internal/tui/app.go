@@ -81,9 +81,6 @@ type AppModel struct {
 
 	// Last known terminal size, handed to screens created after the resize.
 	width, height int
-	// Saved reader choices (webtoon mode, hidden hints) for the first reader.
-	readerFitWidth   bool
-	readerHideFooter bool
 
 	kittyReply  bool   // the terminal said it knows Kitty graphics
 	imageNotice string // the notice shown when no image can be drawn
@@ -114,12 +111,11 @@ func NewAppModel(version string) AppModel {
 	}
 
 	return AppModel{
-		state:            stateSearch,
-		search:           search,
-		providers:        providers,
-		appVersion:       version,
-		readerFitWidth:   ud.ReaderFitWidth,
-		readerHideFooter: ud.ReaderHideFooter,
+		state:      stateSearch,
+		search:     search,
+		reader:     closedReader(ud),
+		providers:  providers,
+		appVersion: version,
 	}
 }
 
@@ -243,10 +239,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m, cmd := m.showNotice(fmt.Sprintf("Nguồn %s không còn được hỗ trợ.", msg.ProviderName))
 			return m, tea.Batch(reload, cmd)
 		}
-		m.chapter = NewChapterListModel(msg.MangaID, msg.Title, provider)
-		m.chapter.setSize(m.width, m.height)
-		m.chapter.resumeChapterID = msg.ResumeChapterID
-		m.chapter.coverURL = msg.CoverURL
+		m.chapter = openChapterList(msg, provider, m.width, m.height)
 		// Clear the preview cover while the search view is still current, then
 		// switch state: a clear emitted after the switch would sit on top of the
 		// freshly rendered chapter list.
@@ -267,22 +260,8 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.search.reloadEmptyFeed(), m.search.repaintCoverCmd())
 
 	case ViewChapterMsg:
-		// Keep the reader choices across chapters: the previous reader holds
-		// the latest ones (w or ctrl+h may have been pressed since launch).
-		if m.reader.renderer != nil {
-			m.readerFitWidth = m.reader.fitWidth
-			m.readerHideFooter = m.reader.hideFooter
-		}
 		m.state = stateReader
-		m.reader = NewReaderModel(msg.MangaID, msg.MangaTitle, msg.ChapterID, msg.ChapterNumber, msg.AllChapterIDs, msg.ChapterIndex, msg.StartPageIndex, m.chapter.provider)
-		m.reader.allChapterNumbers = msg.AllChapterNumbers
-		m.reader.coverURL = m.chapter.coverURL
-		m.reader.renderer = m.search.renderer
-		m.reader.fitWidth = m.readerFitWidth
-		m.reader.hideFooter = m.readerHideFooter
-		if m.width > 0 && m.height > 0 {
-			m.reader.width, m.reader.height = m.width, m.height
-		}
+		m.reader = m.reader.open(msg, m.chapter.provider, m.chapter.coverURL, m.search.renderer, m.width, m.height)
 		return m, m.reader.Init()
 
 	case resultsMsg, coverDebounceMsg, coverRenderedMsg, coverFoundMsg:

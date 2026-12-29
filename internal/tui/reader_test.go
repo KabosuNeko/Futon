@@ -505,7 +505,7 @@ func TestCtrlHIsRememberedAcrossLaunches(t *testing.T) {
 	_, cmd := m.update(tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
 	collectMessages(cmd) // runs the save command
 
-	if !NewAppModel("dev").readerHideFooter {
+	if !openChapter(NewAppModel("dev"), "c1").reader.hideFooter {
 		t.Error("a new launch does not start with the footer hidden")
 	}
 }

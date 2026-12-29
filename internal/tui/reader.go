@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/KabosuNeko/Futon/internal/api"
+	"github.com/KabosuNeko/Futon/internal/storage"
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 )
 
@@ -148,6 +149,27 @@ func NewReaderModel(mangaID, mangaTitle, chapterID, chapterNumber string, allCha
 		width:         80,
 		height:        24,
 	}
+}
+
+// closedReader shows nothing; it holds the saved choices for the first chapter
+// that is opened from it.
+func closedReader(ud *storage.UserData) ReaderModel {
+	return ReaderModel{fitWidth: ud.ReaderFitWidth, hideFooter: ud.ReaderHideFooter}
+}
+
+// open returns a reader for the chapter that msg asks for. Webtoon mode and
+// hidden hints stay as they are in m, the reader before it. The size is 0x0
+// while the terminal has not told it.
+func (m ReaderModel) open(msg ViewChapterMsg, provider api.MangaProvider, coverURL string, renderer imgrender.Renderer, width, height int) ReaderModel {
+	next := NewReaderModel(msg.MangaID, msg.MangaTitle, msg.ChapterID, msg.ChapterNumber, msg.AllChapterIDs, msg.ChapterIndex, msg.StartPageIndex, provider)
+	next.allChapterNumbers = msg.AllChapterNumbers
+	next.coverURL = coverURL
+	next.renderer = renderer
+	next.fitWidth, next.hideFooter = m.fitWidth, m.hideFooter
+	if width > 0 && height > 0 {
+		next.width, next.height = width, height
+	}
+	return next
 }
 
 // readerFirstFrameDelay gives the renderer one frame to paint the reader's
