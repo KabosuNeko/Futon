@@ -81,9 +81,6 @@ type AppModel struct {
 
 	// Last known terminal size, handed to screens created after the resize.
 	width, height int
-	// Saved reader choices (webtoon mode, hidden hints) for the first reader.
-	readerFitWidth   bool
-	readerHideFooter bool
 
 	kittyReply  bool   // the terminal said it knows Kitty graphics
 	imageNotice string // the notice shown when no image can be drawn
@@ -114,12 +111,11 @@ func NewAppModel(version string) AppModel {
 	}
 
 	return AppModel{
-		state:            stateSearch,
-		search:           search,
-		providers:        providers,
-		appVersion:       version,
-		readerFitWidth:   ud.ReaderFitWidth,
-		readerHideFooter: ud.ReaderHideFooter,
+		state:      stateSearch,
+		search:     search,
+		reader:     closedReader(ud),
+		providers:  providers,
+		appVersion: version,
 	}
 }
 
@@ -158,14 +154,7 @@ func (m AppModel) ContinueReading() (AppModel, bool, error) {
 type rendererMsg struct{ renderer imgrender.Renderer }
 
 func (m AppModel) setRenderer(msg rendererMsg) (AppModel, tea.Cmd) {
-	var cmd tea.Cmd
-	if m.state == stateSearch {
-		var sm tea.Model
-		sm, cmd = m.search.Update(msg)
-		m.search = sm.(SearchModel)
-	} else {
-		m.search, cmd = m.search.update(msg) // paints nothing over the other screen
-	}
+	m, cmd := m.updateSearch(msg)
 	cmds := []tea.Cmd{cmd}
 	if m.state == stateReader {
 		rm, cmd := m.reader.Update(msg)
@@ -243,10 +232,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m, cmd := m.showNotice(fmt.Sprintf("Nguồn %s không còn được hỗ trợ.", msg.ProviderName))
 			return m, tea.Batch(reload, cmd)
 		}
-		m.chapter = NewChapterListModel(msg.MangaID, msg.Title, provider)
-		m.chapter.setSize(m.width, m.height)
-		m.chapter.resumeChapterID = msg.ResumeChapterID
-		m.chapter.coverURL = msg.CoverURL
+		m.chapter = openChapterList(msg, provider, m.width, m.height)
 		// Clear the preview cover while the search view is still current, then
 		// switch state: a clear emitted after the switch would sit on top of the
 		// freshly rendered chapter list.
@@ -267,32 +253,12 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.search.reloadEmptyFeed(), m.search.repaintCoverCmd())
 
 	case ViewChapterMsg:
-		// Keep the reader choices across chapters: the previous reader holds
-		// the latest ones (w or ctrl+h may have been pressed since launch).
-		if m.reader.renderer != nil {
-			m.readerFitWidth = m.reader.fitWidth
-			m.readerHideFooter = m.reader.hideFooter
-		}
 		m.state = stateReader
-		m.reader = NewReaderModel(msg.MangaID, msg.MangaTitle, msg.ChapterID, msg.ChapterNumber, msg.AllChapterIDs, msg.ChapterIndex, msg.StartPageIndex, m.chapter.provider)
-		m.reader.allChapterNumbers = msg.AllChapterNumbers
-		m.reader.coverURL = m.chapter.coverURL
-		m.reader.renderer = m.search.renderer
-		m.reader.fitWidth = m.readerFitWidth
-		m.reader.hideFooter = m.readerHideFooter
-		if m.width > 0 && m.height > 0 {
-			m.reader.width, m.reader.height = m.width, m.height
-		}
+		m.reader = m.reader.open(msg, m.chapter.provider, m.chapter.coverURL, m.search.renderer, m.width, m.height)
 		return m, m.reader.Init()
 
 	case resultsMsg, coverDebounceMsg, coverRenderedMsg, coverFoundMsg:
-		// The feed keeps loading behind the other screens. update, unlike
-		// Update, paints nothing over them.
-		if m.state != stateSearch {
-			var cmd tea.Cmd
-			m.search, cmd = m.search.update(msg)
-			return m, cmd
-		}
+		return m.updateSearch(msg) // the feed keeps loading behind the other screens
 
 	case exportWaitTickMsg:
 		cm, cmd := m.chapter.Update(msg)
@@ -304,19 +270,21 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// result goes to the screen the user is looking at.
 		cm, cmd := m.chapter.Update(msg)
 		m.chapter = cm.(ChapterListModel)
-		batch, isBatch := msg.(batchExportMsg)
-		if m.state == stateChapters || isBatch && (!batch.final || batch.mangaID != m.chapter.mangaID) {
+		if m.state == stateChapters {
 			return m, cmd
 		}
-		text := m.chapter.flashMsg
-		m.chapter.flashMsg = ""
-		next, paint := m.Update(exportNoticeMsg(text))
+		result, ok := m.chapter.takeExportResult(msg)
+		if !ok {
+			return m, cmd
+		}
+		next, paint := m.Update(result)
 		return next, tea.Batch(cmd, paint)
 
 	case clearFlashMsg:
 		// The screen that set the flash may be hidden by now.
-		m.search.flashMsg = ""
-		m.chapter.flashMsg = ""
+		m.search, _ = m.search.update(msg)
+		cm, _ := m.chapter.Update(msg)
+		m.chapter = cm.(ChapterListModel)
 
 	case BackToChaptersMsg:
 		m.state = stateChapters
@@ -368,9 +336,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch m.state {
 	case stateSearch:
-		newModel, cmd = m.search.Update(msg)
-		m.search = newModel.(SearchModel)
-		return m, cmd
+		return m.updateSearch(msg)
 	case stateChapters:
 		newModel, cmd = m.chapter.Update(msg)
 		m.chapter = newModel.(ChapterListModel)
@@ -404,16 +370,22 @@ func migrateLegacyEntry(provider, mangaID, chapterID string) (string, string, st
 	return provider, mangaID, chapterID
 }
 
-// showNotice puts text above the search lists through the search screen's
-// Update, which fits the cover to the shorter card.
-func (m AppModel) showNotice(text string) (AppModel, tea.Cmd) {
+// updateSearch hands msg to the search screen. Its Update may paint the cover,
+// which would land on top of another open screen; its update does not.
+func (m AppModel) updateSearch(msg tea.Msg) (AppModel, tea.Cmd) {
 	if m.state != stateSearch {
-		m.search.systemMsg = text
-		return m, nil
+		var cmd tea.Cmd
+		m.search, cmd = m.search.update(msg)
+		return m, cmd
 	}
-	sm, cmd := m.search.Update(noticeMsg(text))
+	sm, cmd := m.search.Update(msg)
 	m.search = sm.(SearchModel)
 	return m, cmd
+}
+
+// showNotice puts text above the search lists.
+func (m AppModel) showNotice(text string) (AppModel, tea.Cmd) {
+	return m.updateSearch(noticeMsg(text))
 }
 
 // findProvider resolves a provider by name. An empty name (entries saved

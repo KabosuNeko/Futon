@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -205,19 +206,18 @@ func TestTruyenQQLatestChaptersAndPages(t *testing.T) {
 }
 
 func TestTruyenQQProbeGivesUpQuickly(t *testing.T) {
-	hang := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	serveInMemory(t, func(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done() // a mirror that never answers
-	}))
-	defer hang.Close()
-
-	p := newTruyenQQProvider(hang.URL)
-	start := time.Now()
-	if p.tryDomain(hang.URL) {
-		t.Fatal("a hanging mirror was accepted")
-	}
-	if d := time.Since(start); d > probeTimeout+time.Second {
-		t.Errorf("probe took %v, want about %v", d, probeTimeout)
-	}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		if NewTruyenQQProvider().tryDomain(truyenqqPrimaryURL) {
+			t.Fatal("a hanging mirror was accepted")
+		}
+		if took := time.Since(start); took != probeTimeout {
+			t.Errorf("probe took %v, want %v", took, probeTimeout)
+		}
+	})
 }
 
 func TestTruyenQQPagesLeaveOutTheSiteBanner(t *testing.T) {

@@ -2,12 +2,14 @@ package tui
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -258,32 +260,36 @@ func (p limitedProvider) FetchPages(ctx context.Context, chapterID string) ([]st
 
 func TestExportAllChaptersWaitsOutARateLimit(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Write([]byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"))
-	}))
-	defer srv.Close()
-	chapters := []models.Chapter{{ID: "a", Number: "1"}}
-	run := func(ctx context.Context, title string, limits int, wait time.Duration) (final batchExportMsg, calls int, took time.Duration) {
-		p := limitedProvider{pageProvider{pagedProvider{name: "P"}, srv.URL}, &limits, wait, &calls}
-		start := time.Now()
-		msgs := drainBatchExport(t, exportAllChaptersCmd(ctx, "m1", p, title, chapters))
-		return msgs[len(msgs)-1], calls, time.Since(start)
-	}
+	old := http.DefaultTransport
+	defer func() { http.DefaultTransport = old }()
+	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		body := io.NopCloser(strings.NewReader("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"))
+		return &http.Response{StatusCode: http.StatusOK, Body: body}, nil
+	})
+	synctest.Test(t, func(t *testing.T) {
+		chapters := []models.Chapter{{ID: "a", Number: "1"}}
+		run := func(ctx context.Context, title string, limits int, wait time.Duration) (final batchExportMsg, calls int, took time.Duration) {
+			p := limitedProvider{pageProvider{pagedProvider{name: "P"}, "http://cdn.example"}, &limits, wait, &calls}
+			start := time.Now()
+			msgs := drainBatchExport(t, exportAllChaptersCmd(ctx, "m1", p, title, chapters))
+			return msgs[len(msgs)-1], calls, time.Since(start)
+		}
 
-	if got, calls, took := run(context.Background(), "A", 2, 100*time.Millisecond); got.done != 1 || calls != 3 || took < 200*time.Millisecond {
-		t.Errorf("limited twice: %+v after %d calls in %v, want the chapter after both waits", got, calls, took)
-	}
-	if got, calls, _ := run(context.Background(), "B", 99, 0); len(got.failed) != 1 || calls != 4 {
-		t.Errorf("always limited: %+v after %d calls, want a failed chapter after 4", got, calls)
-	}
-	if got, calls, took := run(context.Background(), "C", 99, time.Hour); len(got.failed) != 1 || calls != 1 || took > time.Second {
-		t.Errorf("an hour's wait: %+v after %d calls in %v, want it reported at once", got, calls, took)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(50*time.Millisecond, cancel)
-	if got, _, took := run(ctx, "D", 99, time.Minute); !got.canceled || len(got.failed) != 0 || took > time.Second {
-		t.Errorf("cancelled while waiting: %+v after %v", got, took)
-	}
+		if got, calls, took := run(t.Context(), "A", 2, time.Minute); got.done != 1 || calls != 3 || took != 2*time.Minute {
+			t.Errorf("limited twice: %+v after %d calls in %v, want the chapter after both waits", got, calls, took)
+		}
+		if got, calls, took := run(t.Context(), "B", 99, maxExportRateLimitWait); len(got.failed) != 1 || calls != 4 || took != 3*maxExportRateLimitWait {
+			t.Errorf("always limited: %+v after %d calls in %v, want a failed chapter after 4", got, calls, took)
+		}
+		if got, calls, took := run(t.Context(), "C", 99, maxExportRateLimitWait+time.Second); len(got.failed) != 1 || calls != 1 || took != 0 {
+			t.Errorf("too long a wait: %+v after %d calls in %v, want it reported at once", got, calls, took)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		time.AfterFunc(5*time.Second, cancel)
+		if got, _, took := run(ctx, "D", 99, time.Minute); !got.canceled || len(got.failed) != 0 || took != 5*time.Second {
+			t.Errorf("cancelled while waiting: %+v after %v", got, took)
+		}
+	})
 }
 
 func TestExportSaysHowLongItWaitsForARateLimit(t *testing.T) {

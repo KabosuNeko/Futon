@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -119,14 +120,14 @@ func TestMangaDexSearchStopsAtTotal(t *testing.T) {
 }
 
 func TestMangaDexSearchHTTPError(t *testing.T) {
-	newMangaDexTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+	serveInMemory(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)
 	})
-
-	m := NewMangaDexProvider()
-	if _, err := m.Search(context.Background(), "naruto"); err == nil {
-		t.Fatal("Search() error = nil, want HTTP 500 error")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		if _, err := NewMangaDexProvider().Search(t.Context(), "naruto"); err == nil || !strings.Contains(err.Error(), "HTTP 500") {
+			t.Errorf("Search() error = %v, want HTTP 500", err)
+		}
+	})
 }
 
 func TestMangaDexCoverURLParsing(t *testing.T) {

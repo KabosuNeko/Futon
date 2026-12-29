@@ -31,7 +31,7 @@ type Snapshot struct {
 
 // sourceDeadline bounds one provider's whole part of a request, retries
 // included: the list cannot load its next page until every provider is done.
-var sourceDeadline = 12 * time.Second
+const sourceDeadline = 12 * time.Second
 
 // SearchAll searches every provider concurrently and ranks the final snapshot.
 // See fanOut.
