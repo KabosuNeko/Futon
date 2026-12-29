@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/KabosuNeko/Futon/internal/models"
 	"github.com/KabosuNeko/Futon/internal/storage"
@@ -41,6 +43,8 @@ func TestSkippedChaptersAreNotMarkedRead(t *testing.T) {
 }
 
 func TestContinueReadingOpensTheNewestManga(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	entries, err := storage.LoadAllHistory()
 	if err != nil {
 		t.Fatal(err)
@@ -51,9 +55,23 @@ func TestContinueReadingOpensTheNewestManga(t *testing.T) {
 	if _, found, err := NewAppModel("dev").ContinueReading(); found || err != nil {
 		t.Fatalf("without history: found=%v err=%v", found, err)
 	}
-	_ = storage.SaveHistory("old", "Old", "MangaDex", "", "o1", "1", 0)
-	time.Sleep(1100 * time.Millisecond) // times are kept in seconds
+	// Read long ago in another window. The ID is new in every run: an entry
+	// that was deleted does not come back from the file.
+	old := fmt.Sprintf(`[{"manga_id":%q,"provider":"MangaDex","chapter_id":"o1","updated_at":1}]`, home)
+	dir, err := storage.ConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "history.json"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.FlushHistory(); err != nil {
+		t.Fatal(err)
+	}
 	_ = storage.SaveHistory("/new", "New", "TruyenQQ", "", "n4", "4", 7)
+	if entries, _ := storage.LoadAllHistory(); len(entries) != 2 {
+		t.Fatalf("history = %+v, want both entries", entries)
+	}
 
 	app, found, err := NewAppModel("dev").ContinueReading()
 	if !found || err != nil {

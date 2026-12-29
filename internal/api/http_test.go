@@ -9,29 +9,45 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
+// serveInMemory answers every request with handler, without the network: a
+// synctest clock stands still while a goroutine waits for a socket.
+func serveInMemory(t *testing.T, handler http.HandlerFunc) {
+	t.Helper()
+	old := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = old })
+	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		w := httptest.NewRecorder()
+		handler(w, r)
+		if err := r.Context().Err(); err != nil {
+			return nil, err
+		}
+		return w.Result(), nil
+	})
+}
+
 func TestHTTPGetRetriesServerErrors(t *testing.T) {
 	attempts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	serveInMemory(t, func(w http.ResponseWriter, r *http.Request) {
 		attempts++
-		if attempts == 1 {
+		if attempts <= providerMaxRetries {
 			http.Error(w, "boom", http.StatusInternalServerError)
-			return
 		}
-		w.Write([]byte("ok"))
-	}))
-	defer srv.Close()
-
-	resp, err := httpGet(context.Background(), http.DefaultClient, srv.URL, "test")
-	if err != nil {
-		t.Fatalf("httpGet error: %v", err)
-	}
-	resp.Body.Close()
-	if attempts != 2 {
-		t.Errorf("attempts = %d, want 2 (one retry)", attempts)
-	}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		resp, err := httpGet(t.Context(), http.DefaultClient, "http://source.example", "test")
+		if err != nil {
+			t.Fatalf("httpGet error: %v", err)
+		}
+		resp.Body.Close()
+		if took := time.Since(start); attempts != 3 || took != 1500*time.Millisecond {
+			t.Errorf("%d attempts in %v, want 3 with waits of 0.5s and 1s", attempts, took)
+		}
+	})
 }
 
 func TestHTTPDoStopsRetryingWhenCancelled(t *testing.T) {
@@ -52,17 +68,20 @@ func TestHTTPDoStopsRetryingWhenCancelled(t *testing.T) {
 }
 
 func TestNetworkErrorOmitsFullURL(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	addr := srv.URL
-	srv.Close() // nothing listens any more: connection refused
-
-	_, err := httpGet(context.Background(), &http.Client{Timeout: time.Second}, addr+"/manga?availableTranslatedLanguage%5B%5D=vi&includes%5B%5D=cover_art", "test")
-	if err == nil {
-		t.Fatal("expected a connection error")
-	}
-	if msg := err.Error(); strings.Contains(msg, "includes") || !strings.Contains(msg, strings.TrimPrefix(addr, "http://")) {
-		t.Errorf("error should name the host, not the full URL: %q", msg)
-	}
+	old := http.DefaultTransport
+	defer func() { http.DefaultTransport = old }()
+	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})
+	synctest.Test(t, func(t *testing.T) {
+		_, err := httpGet(t.Context(), http.DefaultClient, "http://source.example/manga?availableTranslatedLanguage%5B%5D=vi&includes%5B%5D=cover_art", "test")
+		if err == nil {
+			t.Fatal("expected a connection error")
+		}
+		if msg := err.Error(); strings.Contains(msg, "includes") || !strings.Contains(msg, "source.example: connection refused") {
+			t.Errorf("error should name the host and the cause, not the full URL: %q", msg)
+		}
+	})
 }
 
 func TestHTTPDoWaitsOutARateLimitOnce(t *testing.T) {
@@ -108,16 +127,17 @@ func TestRateLimitWait(t *testing.T) {
 }
 
 func TestLongRateLimitIsReported(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	serveInMemory(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "45")
 		w.WriteHeader(http.StatusTooManyRequests)
-	}))
-	defer srv.Close()
-	start := time.Now()
-	_, err := httpGet(context.Background(), http.DefaultClient, srv.URL, "test")
-	if err == nil || !strings.Contains(err.Error(), "45s") || time.Since(start) > 2*time.Second {
-		t.Errorf("err = %v after %v, want the wait reported at once", err, time.Since(start))
-	}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		_, err := httpGet(t.Context(), http.DefaultClient, "http://source.example", "test")
+		if took := time.Since(start); err == nil || !strings.Contains(err.Error(), "45s") || took != 0 {
+			t.Errorf("err = %v after %v, want the wait reported at once", err, took)
+		}
+	})
 }
 
 func TestHugeResponseIsAnError(t *testing.T) {

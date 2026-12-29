@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -111,27 +114,24 @@ func TestDownloadPageWithoutProvider(t *testing.T) {
 }
 
 func TestDownloadPageRetriesTransientErrors(t *testing.T) {
-	old := imageRetryDelay
-	imageRetryDelay = time.Millisecond
-	defer func() { imageRetryDelay = old }()
-
 	attempts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	serveInMemory(t, func(w http.ResponseWriter, r *http.Request) {
 		attempts++
 		if attempts < 3 {
 			http.Error(w, "busy", http.StatusServiceUnavailable)
 			return
 		}
 		w.Write([]byte(jpegMagic + "image-bytes"))
-	}))
-	defer srv.Close()
-
-	if _, err := DownloadPage(context.Background(), nil, "", srv.URL); err != nil {
-		t.Fatalf("DownloadPage error after transient failures: %v", err)
-	}
-	if attempts != 3 {
-		t.Errorf("attempts = %d, want 3", attempts)
-	}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		if _, err := DownloadPage(t.Context(), nil, "", "http://cdn.example"); err != nil {
+			t.Fatalf("DownloadPage error after transient failures: %v", err)
+		}
+		if took := time.Since(start); attempts != 3 || took != 3*imageRetryDelay {
+			t.Errorf("%d attempts in %v, want 3 in %v", attempts, took, 3*imageRetryDelay)
+		}
+	})
 }
 
 func TestDownloadPageDoesNotRetryClientErrors(t *testing.T) {
@@ -281,32 +281,39 @@ func TestDownloadChapterPagesRejectsHTML(t *testing.T) {
 }
 
 func TestSlowImageIsNotCutOff(t *testing.T) {
-	oldStall, oldDelay := imageStallTimeout, imageRetryDelay
-	imageStallTimeout, imageRetryDelay = 300*time.Millisecond, time.Millisecond
-	defer func() { imageStallTimeout, imageRetryDelay = oldStall, oldDelay }()
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(jpegMagic))
-		for range 8 {
-			w.(http.Flusher).Flush()
+	const gap = imageStallTimeout - time.Second
+	old := http.DefaultTransport
+	defer func() { http.DefaultTransport = old }()
+	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body, w := io.Pipe()
+		context.AfterFunc(r.Context(), func() { w.CloseWithError(r.Context().Err()) })
+		go func() {
+			w.Write([]byte(jpegMagic))
 			if r.URL.Path == "/stalled" {
-				<-r.Context().Done()
 				return
 			}
-			time.Sleep(60 * time.Millisecond)
-			w.Write([]byte("x"))
+			for range 8 {
+				time.Sleep(gap)
+				w.Write([]byte("x"))
+			}
+			w.Close()
+		}()
+		return &http.Response{StatusCode: http.StatusOK, Body: body}, nil
+	})
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		data, err := DownloadPage(t.Context(), nil, "c", "http://cdn.example/slow")
+		if took := time.Since(start); err != nil || string(data) != jpegMagic+"xxxxxxxx" || took != 8*gap {
+			t.Errorf("slow image = %q, %v after %v", data, err, took)
 		}
-	}))
-	defer srv.Close()
 
-	// 480ms in all, but never 300ms without data.
-	data, err := DownloadPage(context.Background(), nil, "c", srv.URL+"/slow")
-	if err != nil || string(data) != jpegMagic+"xxxxxxxx" {
-		t.Errorf("slow image = %q, %v", data, err)
-	}
-	if _, err := DownloadPage(context.Background(), nil, "c", srv.URL+"/stalled"); err == nil || strings.Contains(err.Error(), "canceled") {
-		t.Errorf("stalled image: err = %v, want a timeout", err)
-	}
+		start = time.Now()
+		_, err = DownloadPage(t.Context(), nil, "c", "http://cdn.example/stalled")
+		want := imageMaxAttempts*imageStallTimeout + 3*imageRetryDelay
+		if took := time.Since(start); err != errImageStalled || took != want {
+			t.Errorf("stalled image: err = %v after %v, want a timeout after %v", err, took, want)
+		}
+	})
 }
 
 func TestRateLimitErrorsCarryTheWait(t *testing.T) {
@@ -333,43 +340,48 @@ func TestRateLimitErrorsCarryTheWait(t *testing.T) {
 
 func TestPageWaitsAsLongAsTheServerAsks(t *testing.T) {
 	requests := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	serveInMemory(t, func(w http.ResponseWriter, _ *http.Request) {
 		if requests++; requests == 1 {
-			w.Header().Set("Retry-After", "1")
+			w.Header().Set("Retry-After", "7")
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
-		w.Write([]byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"))
-	}))
-	defer srv.Close()
-	start := time.Now()
-	if _, err := DownloadPage(context.Background(), nil, "c", srv.URL); err != nil || time.Since(start) < time.Second {
-		t.Errorf("err = %v after %v, want the page after the 1s wait", err, time.Since(start))
-	}
+		w.Write([]byte(jpegMagic))
+	})
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		_, err := DownloadPage(t.Context(), nil, "c", "http://cdn.example")
+		if took := time.Since(start); err != nil || took != 7*time.Second {
+			t.Errorf("err = %v after %v, want the page after the 7s wait", err, took)
+		}
+	})
 }
 
 func TestShortRateLimitWaitsAreAnnounced(t *testing.T) {
 	requests := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	serveInMemory(t, func(w http.ResponseWriter, _ *http.Request) {
 		if requests++; requests%2 == 1 {
 			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
 		w.Write([]byte(jpegMagic))
-	}))
-	defer srv.Close()
-	var waits []time.Duration
-	ctx := WithRateLimitNotice(context.Background(), func(d time.Duration) { waits = append(waits, d) })
-	if resp, err := httpGet(ctx, http.DefaultClient, srv.URL, "test"); err != nil {
-		t.Fatal(err)
-	} else {
-		resp.Body.Close()
-	}
-	if _, err := DownloadPage(ctx, nil, "c", srv.URL); err != nil {
-		t.Fatal(err)
-	}
-	if len(waits) != 2 || waits[0] != time.Second || waits[1] != time.Second {
-		t.Errorf("announced waits = %v, want one second for the request and for the image", waits)
-	}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		var announced []time.Duration
+		ctx := WithRateLimitNotice(t.Context(), func(d time.Duration) { announced = append(announced, time.Since(start), d) })
+		if resp, err := httpGet(ctx, http.DefaultClient, "http://source.example", "test"); err != nil {
+			t.Fatal(err)
+		} else {
+			resp.Body.Close()
+		}
+		if _, err := DownloadPage(ctx, nil, "c", "http://cdn.example"); err != nil {
+			t.Fatal(err)
+		}
+		// The request is announced at 0s and the image at 1s, each before its wait.
+		if want := []time.Duration{0, time.Second, time.Second, time.Second}; !slices.Equal(announced, want) || time.Since(start) != 2*time.Second {
+			t.Errorf("announced (at, wait) = %v in %v, want %v in 2s", announced, time.Since(start), want)
+		}
+	})
 }

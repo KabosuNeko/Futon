@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/KabosuNeko/Futon/internal/models"
@@ -92,18 +93,20 @@ func TestFanOutNoProvidersEndsImmediately(t *testing.T) {
 }
 
 func TestFanOutCancelStopsSlowProviders(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	slow := fakeProvider{name: "Slow", delay: 10 * time.Second, manga: []models.Manga{{ID: "1"}}}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		slow := fakeProvider{name: "Slow", delay: 10 * time.Second, manga: []models.Manga{{ID: "1"}}}
 
-	start := time.Now()
-	cancel()
-	snaps := drain(SearchAll(ctx, []MangaProvider{slow}, "x"))
-	if time.Since(start) > 2*time.Second {
-		t.Fatalf("cancelled search took %v, want it to stop promptly", time.Since(start))
-	}
-	if final := snaps[len(snaps)-1]; len(final.Manga) != 0 {
-		t.Errorf("cancelled search returned %d results, want 0", len(final.Manga))
-	}
+		start := time.Now()
+		time.AfterFunc(time.Second, cancel)
+		snaps := drain(SearchAll(ctx, []MangaProvider{slow}, "x"))
+		if took := time.Since(start); took != time.Second {
+			t.Errorf("search cancelled after 1s took %v", took)
+		}
+		if final := snaps[len(snaps)-1]; len(final.Manga) != 0 {
+			t.Errorf("cancelled search returned %d results, want 0", len(final.Manga))
+		}
+	})
 }
 
 func TestFanOutStripsTerminalEscapesFromTitles(t *testing.T) {
@@ -117,21 +120,19 @@ func TestFanOutStripsTerminalEscapesFromTitles(t *testing.T) {
 }
 
 func TestFanOutGivesUpOnAHangingSource(t *testing.T) {
-	old := sourceDeadline
-	sourceDeadline = 50 * time.Millisecond
-	defer func() { sourceDeadline = old }()
-
-	ok := fakeProvider{name: "OK", manga: []models.Manga{{ID: "1"}}}
-	hung := fakeProvider{name: "Hung", delay: 5 * time.Second}
-	start := time.Now()
-	snaps := drain(LatestAll(context.Background(), []MangaProvider{ok, hung}, 1))
-	if d := time.Since(start); d > time.Second {
-		t.Fatalf("the request took %v, want about %v", d, sourceDeadline)
-	}
-	final := snaps[len(snaps)-1]
-	if len(final.Manga) != 1 || final.ProviderErrors["Hung"] != "không trả lời trong 50ms" {
-		t.Errorf("final = %+v, want OK's result and Hung reported", final)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ok := fakeProvider{name: "OK", manga: []models.Manga{{ID: "1"}}}
+		hung := fakeProvider{name: "Hung", delay: time.Hour}
+		start := time.Now()
+		snaps := drain(LatestAll(t.Context(), []MangaProvider{ok, hung}, 1))
+		if took := time.Since(start); took != sourceDeadline {
+			t.Errorf("the request took %v, want %v", took, sourceDeadline)
+		}
+		final := snaps[len(snaps)-1]
+		if len(final.Manga) != 1 || final.ProviderErrors["Hung"] != "không trả lời trong 12s" {
+			t.Errorf("final = %+v, want OK's result and Hung reported", final)
+		}
+	})
 }
 
 func TestSearchOrderDoesNotDependOnWhichSourceAnswersFirst(t *testing.T) {

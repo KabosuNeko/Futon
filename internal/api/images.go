@@ -45,7 +45,7 @@ type (
 var imageClient = &http.Client{Timeout: 2 * time.Minute}
 
 // imageStallTimeout is how long an image download may go without data.
-var imageStallTimeout = 15 * time.Second
+const imageStallTimeout = 15 * time.Second
 
 var errImageStalled = errors.New("máy chủ ảnh ngừng phản hồi")
 
@@ -67,8 +67,8 @@ func (s stallReader) Read(p []byte) (int, error) {
 // otherwise turn one flaky page into a failed chapter.
 const imageMaxAttempts = 3
 
-// imageRetryDelay is the base backoff between attempts; tests shorten it.
-var imageRetryDelay = 500 * time.Millisecond
+// imageRetryDelay is the base backoff between attempts.
+const imageRetryDelay = 500 * time.Millisecond
 
 // maxImageBytes caps one downloaded image; real pages are a few MB at most.
 const maxImageBytes = 32 << 20
