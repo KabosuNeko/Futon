@@ -243,3 +243,15 @@ func (m ChapterListModel) handleBatchExport(msg batchExportMsg) (tea.Model, tea.
 	}
 	return m, clearFlashAfter(5 * time.Second)
 }
+
+// takeExportResult moves the result that msg brought from the list to the
+// screen shown instead of it. There is none while the export goes on, or when
+// it was of a manga that is no longer open.
+func (m *ChapterListModel) takeExportResult(msg tea.Msg) (exportNoticeMsg, bool) {
+	if batch, ok := msg.(batchExportMsg); ok && (!batch.final || batch.mangaID != m.mangaID) {
+		return "", false
+	}
+	result := exportNoticeMsg(m.flashMsg)
+	m.flashMsg = ""
+	return result, true
+}

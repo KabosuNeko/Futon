@@ -154,14 +154,7 @@ func (m AppModel) ContinueReading() (AppModel, bool, error) {
 type rendererMsg struct{ renderer imgrender.Renderer }
 
 func (m AppModel) setRenderer(msg rendererMsg) (AppModel, tea.Cmd) {
-	var cmd tea.Cmd
-	if m.state == stateSearch {
-		var sm tea.Model
-		sm, cmd = m.search.Update(msg)
-		m.search = sm.(SearchModel)
-	} else {
-		m.search, cmd = m.search.update(msg) // paints nothing over the other screen
-	}
+	m, cmd := m.updateSearch(msg)
 	cmds := []tea.Cmd{cmd}
 	if m.state == stateReader {
 		rm, cmd := m.reader.Update(msg)
@@ -265,13 +258,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.reader.Init()
 
 	case resultsMsg, coverDebounceMsg, coverRenderedMsg, coverFoundMsg:
-		// The feed keeps loading behind the other screens. update, unlike
-		// Update, paints nothing over them.
-		if m.state != stateSearch {
-			var cmd tea.Cmd
-			m.search, cmd = m.search.update(msg)
-			return m, cmd
-		}
+		return m.updateSearch(msg) // the feed keeps loading behind the other screens
 
 	case exportWaitTickMsg:
 		cm, cmd := m.chapter.Update(msg)
@@ -283,19 +270,21 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// result goes to the screen the user is looking at.
 		cm, cmd := m.chapter.Update(msg)
 		m.chapter = cm.(ChapterListModel)
-		batch, isBatch := msg.(batchExportMsg)
-		if m.state == stateChapters || isBatch && (!batch.final || batch.mangaID != m.chapter.mangaID) {
+		if m.state == stateChapters {
 			return m, cmd
 		}
-		text := m.chapter.flashMsg
-		m.chapter.flashMsg = ""
-		next, paint := m.Update(exportNoticeMsg(text))
+		result, ok := m.chapter.takeExportResult(msg)
+		if !ok {
+			return m, cmd
+		}
+		next, paint := m.Update(result)
 		return next, tea.Batch(cmd, paint)
 
 	case clearFlashMsg:
 		// The screen that set the flash may be hidden by now.
-		m.search.flashMsg = ""
-		m.chapter.flashMsg = ""
+		m.search, _ = m.search.update(msg)
+		cm, _ := m.chapter.Update(msg)
+		m.chapter = cm.(ChapterListModel)
 
 	case BackToChaptersMsg:
 		m.state = stateChapters
@@ -347,9 +336,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch m.state {
 	case stateSearch:
-		newModel, cmd = m.search.Update(msg)
-		m.search = newModel.(SearchModel)
-		return m, cmd
+		return m.updateSearch(msg)
 	case stateChapters:
 		newModel, cmd = m.chapter.Update(msg)
 		m.chapter = newModel.(ChapterListModel)
@@ -383,16 +370,22 @@ func migrateLegacyEntry(provider, mangaID, chapterID string) (string, string, st
 	return provider, mangaID, chapterID
 }
 
-// showNotice puts text above the search lists through the search screen's
-// Update, which fits the cover to the shorter card.
-func (m AppModel) showNotice(text string) (AppModel, tea.Cmd) {
+// updateSearch hands msg to the search screen. Its Update may paint the cover,
+// which would land on top of another open screen; its update does not.
+func (m AppModel) updateSearch(msg tea.Msg) (AppModel, tea.Cmd) {
 	if m.state != stateSearch {
-		m.search.systemMsg = text
-		return m, nil
+		var cmd tea.Cmd
+		m.search, cmd = m.search.update(msg)
+		return m, cmd
 	}
-	sm, cmd := m.search.Update(noticeMsg(text))
+	sm, cmd := m.search.Update(msg)
 	m.search = sm.(SearchModel)
 	return m, cmd
+}
+
+// showNotice puts text above the search lists.
+func (m AppModel) showNotice(text string) (AppModel, tea.Cmd) {
+	return m.updateSearch(noticeMsg(text))
 }
 
 // findProvider resolves a provider by name. An empty name (entries saved
