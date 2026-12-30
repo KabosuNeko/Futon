@@ -190,8 +190,8 @@ func (m *SearchModel) clampCursorAfterDelete() {
 func (m SearchModel) handleEnter() (SearchModel, tea.Cmd, bool) {
 	if m.view == viewFilters {
 		if m.filterCursor == filterRowReset {
-			m.filterStatus = 0
-			m.filterSort = 0
+			m.filterStatus = api.StatusAll
+			m.filterSort = api.SortUpdated
 			m.filterGenre = 0
 		}
 		m.view = viewFeed

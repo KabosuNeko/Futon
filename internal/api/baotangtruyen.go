@@ -113,17 +113,17 @@ func (p *BaoTangTruyenProvider) Filter(ctx context.Context, opts FilterOptions) 
 
 	q := url.Values{}
 	switch opts.Status {
-	case 1:
+	case StatusOngoing:
 		q.Set("status", "1")
-	case 2:
+	case StatusCompleted:
 		q.Set("status", "2")
 	default:
 		q.Set("status", "-1")
 	}
 	switch opts.Sort {
-	case 1:
+	case SortPopular:
 		q.Set("sort", "10") // top all-time views
-	case 2:
+	case SortRating:
 		q.Set("sort", "20") // most liked
 	default:
 		q.Set("sort", "0")

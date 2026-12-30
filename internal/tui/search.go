@@ -14,8 +14,17 @@ import (
 	"github.com/KabosuNeko/Futon/internal/tui/imgrender"
 )
 
-var filterStatusOptions = []string{"Tất cả", "Đang tiến hành", "Đã hoàn thành"}
-var filterSortOptions = []string{"Mới cập nhật", "Độ phổ biến", "Đánh giá cao", "Tên (A-Z)"}
+var filterStatusOptions = []string{
+	api.StatusAll:       "Tất cả",
+	api.StatusOngoing:   "Đang tiến hành",
+	api.StatusCompleted: "Đã hoàn thành",
+}
+var filterSortOptions = []string{
+	api.SortUpdated:      "Mới cập nhật",
+	api.SortPopular:      "Độ phổ biến",
+	api.SortRating:       "Đánh giá cao",
+	api.SortAlphabetical: "Tên (A-Z)",
+}
 var filterGenreOptions = api.FilterGenres
 
 // Rows of the filter modal, top to bottom.

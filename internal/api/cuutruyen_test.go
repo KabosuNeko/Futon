@@ -48,7 +48,7 @@ func TestCuuTruyenListAndFilter(t *testing.T) {
 		t.Fatalf("unexpected manga: %+v", mangas)
 	}
 
-	if _, err := p.Filter(context.Background(), FilterOptions{Genre: 1, Status: 2, Sort: 1, Page: 3}); err != nil {
+	if _, err := p.Filter(context.Background(), FilterOptions{Genre: 1, Status: StatusCompleted, Sort: SortPopular, Page: 3}); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()

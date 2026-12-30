@@ -194,25 +194,25 @@ func (m *MangaDexProvider) latestIDs(ctx context.Context, page int) ([]string, e
 }
 
 func (m *MangaDexProvider) Filter(ctx context.Context, opts FilterOptions) ([]models.Manga, error) {
-	if opts.Status == 0 && opts.Sort == 0 && opts.Genre == 0 {
+	if opts.Status == StatusAll && opts.Sort == SortUpdated && opts.Genre == 0 {
 		return m.FetchLatest(ctx, opts.Page)
 	}
 	page := max(1, opts.Page)
 	params := m.listParams(20, (page-1)*20)
 
 	switch opts.Status {
-	case 1:
+	case StatusOngoing:
 		params.Add("status[]", "ongoing")
-	case 2:
+	case StatusCompleted:
 		params.Add("status[]", "completed")
 	}
 
 	switch opts.Sort {
-	case 1:
+	case SortPopular:
 		params.Set("order[followedCount]", "desc")
-	case 2:
+	case SortRating:
 		params.Set("order[rating]", "desc")
-	case 3:
+	case SortAlphabetical:
 		params.Set("order[title]", "asc")
 	default:
 		params.Set("order[latestUploadedChapter]", "desc")
