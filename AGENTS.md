@@ -59,6 +59,7 @@ internal/
     storage_cmds.go  # tea wrappers around storage (history save/flush/delete, favorites/history loads)
     search.go        # SearchModel, constructor, Init, Update dispatch, list filtering
     search_keys.go   # keyboard + mouse input, tab switching (switchView), slash commands
+    search_msgs.go   # search message handling (saved lists, results, covers, typed text)
     search_results.go # latest/filter/search requests, paging, merge, debounce
     search_sources.go # source toggles and their persistence
     search_cover.go  # preview cover: cache, debounce, fetch, out-of-band paint
