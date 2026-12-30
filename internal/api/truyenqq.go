@@ -253,23 +253,23 @@ func (p *TruyenQQProvider) Filter(ctx context.Context, opts FilterOptions) ([]mo
 	case genre != "":
 		q := url.Values{}
 		switch opts.Status {
-		case 1:
+		case StatusOngoing:
 			q.Set("status", "0")
-		case 2:
+		case StatusCompleted:
 			q.Set("status", "2")
 		}
 		switch opts.Sort {
-		case 1, 2:
+		case SortPopular, SortRating:
 			q.Set("sort", "4") // most viewed
 		default:
 			q.Set("sort", "2") // recently updated
 		}
 		endpoint = p.listURL("/the-loai/"+genre, page, q)
-	case opts.Status == 2:
+	case opts.Status == StatusCompleted:
 		endpoint = p.listURL("/truyen-hoan-thanh", page, nil)
-	case opts.Sort == 1:
+	case opts.Sort == SortPopular:
 		endpoint = p.listURL("/top-thang", page, nil)
-	case opts.Sort == 2:
+	case opts.Sort == SortRating:
 		endpoint = p.listURL("/truyen-yeu-thich", page, nil)
 	default:
 		return p.FetchLatest(ctx, page)

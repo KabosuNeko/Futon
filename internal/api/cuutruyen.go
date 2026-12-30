@@ -195,17 +195,17 @@ func (p *CuuTruyenProvider) Filter(ctx context.Context, opts FilterOptions) ([]m
 	}
 	q := url.Values{"page": {fmt.Sprint(max(1, opts.Page))}}
 	switch opts.Status {
-	case 1:
+	case StatusOngoing:
 		q.Set("filter[status]", "2") // the site's code for ongoing
-	case 2:
+	case StatusCompleted:
 		q.Set("filter[status]", "1") // and for completed
 	default:
 		q.Set("filter[status]", "2,1")
 	}
 	switch opts.Sort {
-	case 1, 2:
+	case SortPopular, SortRating:
 		q.Set("sort", "-views")
-	case 3:
+	case SortAlphabetical:
 		q.Set("sort", "name")
 	default:
 		q.Set("sort", "-updated_at")

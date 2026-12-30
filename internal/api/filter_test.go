@@ -60,11 +60,11 @@ func TestTruyenQQFilterURLs(t *testing.T) {
 		opts FilterOptions
 		want string
 	}{
-		{"genre+status+sort", FilterOptions{Genre: 8, Status: 2, Sort: 1, Page: 2}, "/the-loai/shounen-31/trang-2?sort=4&status=2"},
-		{"genre ongoing", FilterOptions{Genre: 9, Status: 1}, "/the-loai/manhwa-49?sort=2&status=0"},
-		{"completed", FilterOptions{Status: 2}, "/truyen-hoan-thanh"},
-		{"top month", FilterOptions{Sort: 1, Page: 3}, "/top-thang/trang-3"},
-		{"liked", FilterOptions{Sort: 2}, "/truyen-yeu-thich"},
+		{"genre+status+sort", FilterOptions{Genre: 8, Status: StatusCompleted, Sort: SortPopular, Page: 2}, "/the-loai/shounen-31/trang-2?sort=4&status=2"},
+		{"genre ongoing", FilterOptions{Genre: 9, Status: StatusOngoing}, "/the-loai/manhwa-49?sort=2&status=0"},
+		{"completed", FilterOptions{Status: StatusCompleted}, "/truyen-hoan-thanh"},
+		{"top month", FilterOptions{Sort: SortPopular, Page: 3}, "/top-thang/trang-3"},
+		{"liked", FilterOptions{Sort: SortRating}, "/truyen-yeu-thich"},
 		{"latest", FilterOptions{}, "/truyen-moi-cap-nhat"},
 	}
 	for _, tc := range cases {
@@ -113,7 +113,7 @@ func TestBaoTangFilterURL(t *testing.T) {
 	p := NewBaoTangTruyenProvider()
 	p.baseURL = srv.URL
 
-	if _, err := p.Filter(context.Background(), FilterOptions{Genre: 6, Status: 1, Sort: 2, Page: 2}); err != nil {
+	if _, err := p.Filter(context.Background(), FilterOptions{Genre: 6, Status: StatusOngoing, Sort: SortRating, Page: 2}); err != nil {
 		t.Fatalf("Filter error: %v", err)
 	}
 	want := "/tim-truyen/chuyen-sinh?page=2&sort=20&status=1"
@@ -176,7 +176,7 @@ func TestMangaDexListsFilterByLanguage(t *testing.T) {
 	if _, err := p.Search(ctx, "x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Filter(ctx, FilterOptions{Sort: 1}); err != nil {
+	if _, err := p.Filter(ctx, FilterOptions{Sort: SortPopular}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.Filter(ctx, FilterOptions{Genre: 1}); err != nil {

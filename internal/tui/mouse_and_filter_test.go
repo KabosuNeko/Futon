@@ -71,7 +71,7 @@ func TestSearchTabCycleAndFilterModal(t *testing.T) {
 
 	newM, _ = sm.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 	sm = newM.(SearchModel)
-	if sm.filterStatus != 1 {
+	if sm.filterStatus != api.StatusOngoing {
 		t.Errorf("expected filterStatus=1 (Ongoing), got %d", sm.filterStatus)
 	}
 

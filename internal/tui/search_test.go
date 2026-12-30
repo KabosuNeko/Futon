@@ -546,3 +546,36 @@ func TestTypingUpdatesInput(t *testing.T) {
 		t.Errorf("expected input 'naruto', got %q", m.input.Value())
 	}
 }
+
+func TestCoverIsNotSharedBySourcesWithTheSameID(t *testing.T) {
+	t.Setenv("FUTON_RENDERER", "kitty")
+	open := func(coverA, coverB string) SearchModel {
+		m := testSearchModel()
+		m.view = viewFavorites
+		m = sendSearch(m, tea.WindowSizeMsg{Width: 120, Height: 40})
+		return sendSearch(m, favoritesLoadedMsg{favorites: []storage.FavoriteManga{
+			{MangaID: "same", Provider: "A", Title: "a", CoverURL: coverA},
+			{MangaID: "same", Provider: "B", Title: "b", CoverURL: coverB},
+		}})
+	}
+	for name, press := range map[string]tea.KeyPressMsg{
+		"moving down":        {Code: tea.KeyDown},
+		"deleting the first": {Code: 'd', Mod: tea.ModCtrl},
+	} {
+		m := open("ua", "ub")
+		m = sendSearch(m, coverRenderedMsg{mangaID: "same", coverURL: "ua", box: m.previewBox(), rendered: imgrender.RenderedImage{EscapeSequence: "COVER-A", WidthPx: 1, HeightPx: 1}})
+		if m.currentCover == nil {
+			t.Fatal("the cover of A is not shown")
+		}
+		if m = sendSearch(m, press); m.currentCover != nil || !m.coverLoading {
+			t.Errorf("%s: B shows %+v, loading %v; want its own cover loading", name, m.currentCover, m.coverLoading)
+		}
+	}
+
+	// A late lookup for A must not end the wait for the cover of B.
+	m := sendSearch(open("", "ub"), tea.KeyPressMsg{Code: tea.KeyDown})
+	_, cmd := m.applyFoundCover(coverFoundMsg{mangaID: "same", provider: "A", err: errors.New("no cover")})
+	if cmd != nil {
+		t.Error("a lookup for A started the cover of B again")
+	}
+}

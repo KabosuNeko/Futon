@@ -20,9 +20,24 @@ const browserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 const providerTimeout = 10 * time.Second
 const providerMaxRetries = 2
 
+// Values of FilterOptions.Status, in the order the filter screen offers them.
+const (
+	StatusAll = iota
+	StatusOngoing
+	StatusCompleted
+)
+
+// Values of FilterOptions.Sort, in the order the filter screen offers them.
+const (
+	SortUpdated = iota
+	SortPopular
+	SortRating
+	SortAlphabetical
+)
+
 type FilterOptions struct {
-	Status int // 0: All, 1: Ongoing, 2: Completed
-	Sort   int // 0: Updated, 1: Popular, 2: Rating, 3: Alphabetical
+	Status int // one of the Status constants
+	Sort   int // one of the Sort constants
 	Genre  int // index into FilterGenres; 0 means all genres
 	Page   int
 }
