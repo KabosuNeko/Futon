@@ -63,6 +63,7 @@ func (m *SearchModel) updateFocusedCover() tea.Cmd {
 	sameBox := box == m.currentCoverBox
 	m.currentCoverBox = box
 	focused, ok := m.focusedManga()
+	id := focused.Provider + "\x00" + focused.ID
 	if _, none := m.renderer.(imgrender.None); none {
 		ok = false // nothing to show a cover with
 	}
@@ -70,7 +71,7 @@ func (m *SearchModel) updateFocusedCover() tea.Cmd {
 		// Debounced like a cover fetch: scrolling past entries must not send
 		// a page request for each of them.
 		m.setCover(nil)
-		m.currentCoverID = focused.ID
+		m.currentCoverID = id
 		m.coverLoading = true
 		return debounceCover(focused.ID, "", 150*time.Millisecond)
 	}
@@ -80,10 +81,10 @@ func (m *SearchModel) updateFocusedCover() tea.Cmd {
 		m.coverLoading = false
 		return nil
 	}
-	if sameBox && m.currentCoverID == focused.ID && (m.currentCover != nil || m.coverLoading) {
+	if sameBox && m.currentCoverID == id && (m.currentCover != nil || m.coverLoading) {
 		return nil
 	}
-	m.currentCoverID = focused.ID
+	m.currentCoverID = id
 	if img, cached := m.coverCache[coverCacheKey{focused.CoverURL, box}]; cached {
 		m.setCover(&img)
 		m.coverLoading = false
@@ -127,7 +128,7 @@ func lookupCoverCmd(p api.MangaProvider, mangaID, provider string) tea.Cmd {
 // shows it if its entry is still focused.
 func (m SearchModel) applyFoundCover(msg coverFoundMsg) (SearchModel, tea.Cmd) {
 	// The flag belongs to the focused entry, which may be another one by now.
-	if msg.mangaID == m.currentCoverID {
+	if msg.provider+"\x00"+msg.mangaID == m.currentCoverID {
 		m.coverLoading = false
 	}
 	if msg.err != nil {

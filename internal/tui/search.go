@@ -102,8 +102,9 @@ type SearchModel struct {
 	coverCache map[coverCacheKey]imgrender.RenderedImage
 	// coverLookups holds the fav/his entries whose missing cover was looked
 	// up this session, so a source without one is asked only once.
-	coverLookups   map[string]bool
-	currentCover   *imgrender.RenderedImage
+	coverLookups map[string]bool
+	currentCover *imgrender.RenderedImage
+	// currentCoverID is the source and ID of the manga the cover belongs to.
 	currentCoverID string
 	// currentCoverBox is the box currentCover was rendered for.
 	currentCoverBox coverBox
