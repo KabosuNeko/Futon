@@ -21,7 +21,7 @@
 Tìm truyện trên 4 nguồn cùng lúc, đọc từng trang hoặc cuộn kiểu webtoon, xuất CBZ.<br/>
 **Ảnh vẽ thẳng trong terminal qua Kitty hoặc Sixel, không cần app xem ảnh.**
 
-<img src="https://github.com/user-attachments/assets/783217e8-3a44-481e-8848-6c23c143098d" alt="Futon: danh sách truyện mới cập nhật và ảnh bìa" width="100%" />
+<img src="https://github.com/user-attachments/assets/9a7f2a6e-3f80-433c-8c95-406ef2e27038" alt="Futon: danh sách truyện mới cập nhật và ảnh bìa" width="100%" />
 
 [Tính năng](#tính-năng) - [Cài đặt](#cài-đặt) - [Terminal](#terminal) - [Phím](#phím) - [Nguồn](#nguồn) - [Dữ liệu](#dữ-liệu)
 
@@ -34,7 +34,7 @@ Tìm truyện trên 4 nguồn cùng lúc, đọc từng trang hoặc cuộn ki�
 <td width="50%" valign="top">
 
 #### Tìm kiếm
-<img src="https://github.com/user-attachments/assets/0840d5d2-f3c4-4a5e-928d-bfcc3bac8bd5" alt="Kết quả tìm kiếm từ nhiều nguồn" width="100%" />
+<img src="https://github.com/user-attachments/assets/651e91f2-2093-406c-9cc8-1e12b504845c" alt="Kết quả tìm kiếm từ nhiều nguồn" width="100%" />
 
 Gõ là tìm, kết quả từ mọi nguồn về chung một danh sách, nguồn nào chậm không chặn nguồn khác.
 
@@ -42,7 +42,7 @@ Gõ là tìm, kết quả từ mọi nguồn về chung một danh sách, nguồ
 <td width="50%" valign="top">
 
 #### Danh sách chap
-<img src="https://github.com/user-attachments/assets/600a632b-a697-45fd-9fbd-28d0ec048fe3" alt="Danh sách chap với dấu đã đọc" width="100%" />
+<img src="https://github.com/user-attachments/assets/44bf77df-b4f8-485a-8f5d-cbf4a106a1d9" alt="Danh sách chap với dấu đã đọc" width="100%" />
 
 Chap đã đọc có dấu ✓, chap đang đọc dở có nhãn. Gõ số rồi <kbd>Enter</kbd> để nhảy chap.
 
@@ -52,7 +52,7 @@ Chap đã đọc có dấu ✓, chap đang đọc dở có nhãn. Gõ số rồi
 <td width="50%" valign="top">
 
 #### Đọc từng trang
-<img src="https://github.com/user-attachments/assets/0d187065-3067-4f69-9166-cf8149696dc0" alt="Đọc từng trang" width="100%" />
+<img src="https://github.com/user-attachments/assets/bde4784e-6931-4804-8961-7f0535310016" alt="Đọc từng trang" width="100%" />
 
 <kbd>←</kbd> <kbd>→</kbd> lật trang, <kbd>Shift</kbd> <kbd>↑</kbd> <kbd>↓</kbd> đổi chap. Trang sau và chap sau được tải trước.
 
@@ -60,7 +60,7 @@ Chap đã đọc có dấu ✓, chap đang đọc dở có nhãn. Gõ số rồi
 <td width="50%" valign="top">
 
 #### Webtoon
-<img src="https://github.com/user-attachments/assets/3385eaaf-51ea-4da1-8675-348682932c1a" alt="Chế độ webtoon" width="100%" />
+<img src="https://github.com/user-attachments/assets/e3090add-286e-45e2-9024-4d71b002ccca" alt="Chế độ webtoon" width="100%" />
 
 <kbd>W</kbd>: ảnh vừa chiều ngang, cuộn bằng phím hoặc chuột. Futon nhớ lựa chọn này.
 
@@ -70,7 +70,7 @@ Chap đã đọc có dấu ✓, chap đang đọc dở có nhãn. Gõ số rồi
 <td width="50%" valign="top">
 
 #### Lịch sử
-<img src="https://github.com/user-attachments/assets/10836eb0-7130-47ee-ab0f-ca28659c7cc4" alt="Lịch sử đọc" width="100%" />
+<img src="https://github.com/user-attachments/assets/69309600-2a78-4cac-a94b-311b2b66e112" alt="Lịch sử đọc" width="100%" />
 
 <kbd>Enter</kbd> mở thẳng chap và trang đang đọc dở. `futon continue` mở luôn truyện đọc gần nhất.
 
@@ -78,7 +78,7 @@ Chap đã đọc có dấu ✓, chap đang đọc dở có nhãn. Gõ số rồi
 <td width="50%" valign="top">
 
 #### Yêu thích
-<img src="https://github.com/user-attachments/assets/3c0b1163-74d3-4bbc-9260-b1a6ac3507cc" alt="Truyện yêu thích" width="100%" />
+<img src="https://github.com/user-attachments/assets/683c1f2d-f5c6-4a5c-9601-a8e00c9988bb" alt="Truyện yêu thích" width="100%" />
 
 <kbd>Ctrl</kbd> <kbd>F</kbd> ở danh sách chap để lưu, gõ chữ để lọc.
 
@@ -95,7 +95,7 @@ Chap đã đọc có dấu ✓, chap đang đọc dở có nhãn. Gõ số rồi
 <details>
 <summary><b>Video demo</b></summary>
 
-https://github.com/user-attachments/assets/a25e7705-3d54-4031-84ad-4676fae10308
+https://github.com/user-attachments/assets/8abcee98-d1ea-4c56-9e6a-031887d2a7b9
 
 </details>
 
